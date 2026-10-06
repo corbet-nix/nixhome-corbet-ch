@@ -13,7 +13,15 @@
 # whether the refusal names both workloads and says what to do instead -- the failure it prevents is
 # a lost write between two workloads that both report healthy, which is the kind nobody finds by
 # looking at the cluster.
-{ pkgs, lib, nixidy, catalogue, appsModule, addressingModule, clusterModule }:
+{
+  pkgs,
+  lib,
+  nixidy,
+  catalogue,
+  appsModule,
+  addressingModule,
+  clusterModule,
+}:
 let
   target = {
     nixidy.target.repository = "https://example.com/example-org/example-gitops.git";
@@ -30,21 +38,28 @@ let
     };
   };
 
-  mkEnv = values: nixidy.lib.mkEnv {
-    inherit pkgs;
-    modules = [ appsModule addressingModule clusterModule base values ];
-  };
+  mkEnv =
+    values:
+    nixidy.lib.mkEnv {
+      inherit pkgs;
+      modules = [
+        appsModule
+        addressingModule
+        clusterModule
+        base
+        values
+      ];
+    };
 
-  renders = values:
-    (builtins.tryEval (builtins.seq (mkEnv values).environmentPackage.drvPath true)).success;
+  renders =
+    values: (builtins.tryEval (builtins.seq (mkEnv values).environmentPackage.drvPath true)).success;
 
   # The assertions themselves rather than the throw they eventually cause.
-  failures = values:
-    map (a: a.message)
-      (lib.filter (a: !a.assertion) (mkEnv values).config.nixidy.assertions);
+  failures =
+    values: map (a: a.message) (lib.filter (a: !a.assertion) (mkEnv values).config.nixidy.assertions);
 
-  activeWarningMessages = cfg:
-    map (warning: warning.message) (lib.filter (warning: warning.when) cfg.nixidy.warnings);
+  activeWarningMessages =
+    cfg: map (warning: warning.message) (lib.filter (warning: warning.when) cfg.nixidy.warnings);
 
   sorted = lib.sort (a: b: a < b);
 
@@ -67,7 +82,10 @@ let
         exposure = "public";
         createNamespace = true;
         state.data.hostPath = "/example/state/assets";
-        secretEnv.DUMBASSETS_PIN = { secret = "example-assets"; key = "pin"; };
+        secretEnv.DUMBASSETS_PIN = {
+          secret = "example-assets";
+          key = "pin";
+        };
       };
 
       inventory = {
@@ -76,7 +94,10 @@ let
         slot = 65;
         exposure = "public";
         state.data.hostPath = "/example/state/inventory";
-        secretEnv.HBOX_AUTH_API_KEY_PEPPER = { secret = "example-inventory"; key = "pepper"; };
+        secretEnv.HBOX_AUTH_API_KEY_PEPPER = {
+          secret = "example-inventory";
+          key = "pepper";
+        };
       };
 
       groceries = {
@@ -87,7 +108,10 @@ let
         scaling = "scale-to-zero";
         createNamespace = true;
         state.config.hostPath = "/example/state/groceries";
-        env = { PUID = "1234"; PGID = "1234"; };
+        env = {
+          PUID = "1234";
+          PGID = "1234";
+        };
       };
 
       chores = {
@@ -117,7 +141,13 @@ let
 
   goodCfg = (mkEnv goodHousehold).config;
 
-  workloadNames = [ "assets" "chores" "groceries" "inventory" "scanner" ];
+  workloadNames = [
+    "assets"
+    "chores"
+    "groceries"
+    "inventory"
+    "scanner"
+  ];
 
   # A second environment receives the exact app projection the old hand-written translator
   # produced. Comparing the fully resolved grammar subtrees catches a factory field that differs
@@ -137,47 +167,55 @@ let
     args = [ ];
   };
 
-  legacyStateOf = entry: w:
-    lib.mapAttrs
-      (key: backing: {
-        mountPath = entry.state.${key};
-        claim = backing.claim or null;
-        hostPath = backing.hostPath or null;
-        hostPathType = backing.hostPathType or "Directory";
-        readOnly = backing.readOnly or false;
-      })
-      w.state;
+  legacyStateOf =
+    entry: w:
+    lib.mapAttrs (key: backing: {
+      mountPath = entry.state.${key};
+      claim = backing.claim or null;
+      hostPath = backing.hostPath or null;
+      hostPathType = backing.hostPathType or "Directory";
+      readOnly = backing.readOnly or false;
+    }) w.state;
 
-  legacyVarsFromSecret = w: secret:
-    lib.mapAttrs (_: ref: ref.key)
-      (lib.filterAttrs (_: ref: ref.secret == secret) w.secretEnv);
+  legacyVarsFromSecret =
+    w: secret:
+    lib.mapAttrs (_: ref: ref.key) (lib.filterAttrs (_: ref: ref.secret == secret) w.secretEnv);
 
-  legacySecretsOf = w:
+  legacySecretsOf =
+    w:
     let
-      names = lib.unique
-        (w.envFromSecrets ++ lib.mapAttrsToList (_: ref: ref.secret) w.secretEnv);
+      names = lib.unique (w.envFromSecrets ++ lib.mapAttrsToList (_: ref: ref.secret) w.secretEnv);
     in
-    lib.listToAttrs (map
-      (secret: lib.nameValuePair secret (
-        { inherit secret; }
-        // lib.optionalAttrs (lib.elem secret w.envFromSecrets) { envFrom = true; }
-        // lib.optionalAttrs (legacyVarsFromSecret w secret != { }) {
-          env = legacyVarsFromSecret w secret;
-        }
-      ))
-      names);
+    lib.listToAttrs (
+      map (
+        secret:
+        lib.nameValuePair secret (
+          {
+            inherit secret;
+          }
+          // lib.optionalAttrs (lib.elem secret w.envFromSecrets) { envFrom = true; }
+          // lib.optionalAttrs (legacyVarsFromSecret w secret != { }) {
+            env = legacyVarsFromSecret w secret;
+          }
+        )
+      ) names
+    );
 
-  legacyApp = domain: entry: declaration:
+  legacyApp =
+    domain: entry: declaration:
     let
       w = legacyDefaults // declaration;
       namespace =
-        if w.namespace != null
-        then w.namespace
-        else base.nixhome.homePlatform.namespaces.${domain};
+        if w.namespace != null then w.namespace else base.nixhome.homePlatform.namespaces.${domain};
     in
     {
       inherit namespace;
-      inherit (w) createNamespace project exposure scaling;
+      inherit (w)
+        createNamespace
+        project
+        exposure
+        scaling
+        ;
       image = if w.image != null then w.image else "${entry.image}:${w.version}";
       ports = lib.mapAttrs (_: number: { inherit number; }) entry.ports;
       state = legacyStateOf entry w;
@@ -185,41 +223,57 @@ let
       env = entry.env // w.env;
       args = entry.args ++ w.args;
       probes = {
-        readiness = { port = entry.primaryPort; } // entry.readiness;
-      } // lib.optionalAttrs ((entry.liveness or null) != null) {
-        liveness = { port = entry.primaryPort; } // entry.liveness;
+        readiness = {
+          port = entry.primaryPort;
+        }
+        // entry.readiness;
+      }
+      // lib.optionalAttrs ((entry.liveness or null) != null) {
+        liveness = {
+          port = entry.primaryPort;
+        }
+        // entry.liveness;
       };
     };
 
   legacyApps =
-    lib.mapAttrs
-      (_: declaration:
-        let entry = catalogue.trackers.${declaration.tracker};
-        in legacyApp entry.domain entry declaration)
-      goodHousehold.nixhome.trackers
-    // lib.mapAttrs
-      (_: declaration:
-        let
-          entry = catalogue.companions.${declaration.companion};
-          domain = catalogue.trackers.${entry.serves}.domain;
-        in
-        legacyApp domain entry declaration)
-      goodHousehold.nixhome.companions;
+    lib.mapAttrs (
+      _: declaration:
+      let
+        entry = catalogue.trackers.${declaration.tracker};
+      in
+      legacyApp entry.domain entry declaration
+    ) goodHousehold.nixhome.trackers
+    // lib.mapAttrs (
+      _: declaration:
+      let
+        entry = catalogue.companions.${declaration.companion};
+        domain = catalogue.trackers.${entry.serves}.domain;
+      in
+      legacyApp domain entry declaration
+    ) goodHousehold.nixhome.companions;
 
-  legacyCfg = (nixidy.lib.mkEnv {
-    inherit pkgs;
-    modules = [
-      appsModule
-      addressingModule
-      target
-      { nixk3s.apps = legacyApps; }
-    ];
-  }).config;
+  legacyCfg =
+    (nixidy.lib.mkEnv {
+      inherit pkgs;
+      modules = [
+        appsModule
+        addressingModule
+        target
+        { nixk3s.apps = legacyApps; }
+      ];
+    }).config;
 
-  defaultProjectCfg = (nixidy.lib.mkEnv {
-    inherit pkgs;
-    modules = [ appsModule addressingModule clusterModule target ];
-  }).config;
+  defaultProjectCfg =
+    (nixidy.lib.mkEnv {
+      inherit pkgs;
+      modules = [
+        appsModule
+        addressingModule
+        clusterModule
+        target
+      ];
+    }).config;
 
   ## ---------------------------------------------------------------------
   ## The failing direction
@@ -231,64 +285,57 @@ let
     # Every directory the application writes must be backed. The chore tracker writes two, one
     # nested inside the other in the layout its image ships, and backing only the outer one produces
     # an application that starts, serves, and loses its database at the next restart.
-    tracker-with-an-unbacked-directory =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.trackers.chores.state = lib.mkForce { config.hostPath = "/example/state/chores"; };
-      };
+    tracker-with-an-unbacked-directory = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.chores.state = lib.mkForce { config.hostPath = "/example/state/chores"; };
+    };
 
-    state-with-no-backing =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.trackers.assets.state.data.hostPath = lib.mkForce null;
-      };
+    state-with-no-backing = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.assets.state.data.hostPath = lib.mkForce null;
+    };
 
-    state-with-both-backings =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.trackers.assets.state.data.claim = "example-assets-data";
-      };
+    state-with-both-backings = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.assets.state.data.claim = "example-assets-data";
+    };
 
     # The access model arriving from nowhere. This one does not crash the application -- it starts,
     # serves, and is either unreachable or unprotected depending on what it does with an unset
     # variable, which is precisely why it is refused rather than warned about.
-    required-credential-variable-not-supplied =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.trackers.assets.secretEnv = lib.mkForce { };
-      };
+    required-credential-variable-not-supplied = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.assets.secretEnv = lib.mkForce { };
+    };
 
-    companion-serving-nothing =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.companions.scanner.serves = lib.mkForce "no-such-declaration";
-      };
+    companion-serving-nothing = lib.recursiveUpdate goodHousehold {
+      nixhome.companions.scanner.serves = lib.mkForce "no-such-declaration";
+    };
 
-    companion-serving-the-wrong-application =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.companions.scanner.serves = lib.mkForce "chores";
-      };
+    companion-serving-the-wrong-application = lib.recursiveUpdate goodHousehold {
+      nixhome.companions.scanner.serves = lib.mkForce "chores";
+    };
 
     # THE WAKE INTERLOCK. A wake front stands in front of the address the outside world uses, never
     # in front of the Service -- so this arrangement loses the write and wakes nothing, while both
     # workloads report healthy.
-    companion-reaching-a-sleeping-tracker-in-cluster =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.companions.scanner.reaches = lib.mkForce "in-cluster";
-      };
+    companion-reaching-a-sleeping-tracker-in-cluster = lib.recursiveUpdate goodHousehold {
+      nixhome.companions.scanner.reaches = lib.mkForce "in-cluster";
+    };
 
-    two-workloads-on-one-slot =
-      lib.recursiveUpdate goodHousehold { nixhome.trackers.chores.slot = lib.mkForce 66; };
+    two-workloads-on-one-slot = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.chores.slot = lib.mkForce 66;
+    };
 
-    two-workloads-creating-one-namespace =
-      lib.recursiveUpdate goodHousehold { nixhome.trackers.inventory.createNamespace = true; };
+    two-workloads-creating-one-namespace = lib.recursiveUpdate goodHousehold {
+      nixhome.trackers.inventory.createNamespace = true;
+    };
 
     # THE NAMING RULE, as a value somebody supplied rather than as a name in the catalogue.
-    namespace-named-after-an-application-inside-it =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.homePlatform.namespaces.belongings = lib.mkForce "homebox";
-      };
+    namespace-named-after-an-application-inside-it = lib.recursiveUpdate goodHousehold {
+      nixhome.homePlatform.namespaces.belongings = lib.mkForce "homebox";
+    };
 
     # The split written down and not acted on.
-    two-domains-in-one-namespace =
-      lib.recursiveUpdate goodHousehold {
-        nixhome.homePlatform.namespaces.housekeeping = lib.mkForce "example-belongings";
-      };
+    two-domains-in-one-namespace = lib.recursiveUpdate goodHousehold {
+      nixhome.homePlatform.namespaces.housekeeping = lib.mkForce "example-belongings";
+    };
   };
 
   wronglyRendered = lib.attrNames (lib.filterAttrs (_: v: v) (lib.mapAttrs (_: renders) mustFail));
@@ -296,17 +343,17 @@ let
   # A `tryEval` that caught a TYPE error, a missing option or a typo in the fixture looks exactly
   # like a guard firing, and would let every case below "pass" while this module checked nothing. So
   # each case additionally has to produce a failed assertion belonging to THIS module.
-  refusedElsewhere = lib.attrNames
-    (lib.filterAttrs
-      (_: values: !(lib.any (m: lib.hasPrefix "nixhome: " m) (failures values)))
-      mustFail);
+  refusedElsewhere = lib.attrNames (
+    lib.filterAttrs (_: values: !(lib.any (m: lib.hasPrefix "nixhome: " m) (failures values))) mustFail
+  );
 
   # The wake refusal, read as text. It has to name both workloads and say what to do instead,
   # because the failure it prevents is invisible from the cluster.
   wakeMessage =
     let
-      msgs = lib.filter (m: lib.hasInfix "scanner" m)
-        (failures mustFail.companion-reaching-a-sleeping-tracker-in-cluster);
+      msgs = lib.filter (m: lib.hasInfix "scanner" m) (
+        failures mustFail.companion-reaching-a-sleeping-tracker-in-cluster
+      );
     in
     if msgs == [ ] then "" else lib.head msgs;
 
@@ -321,57 +368,63 @@ let
   # exists to prevent.
   unbackedMessage =
     let
-      msgs = lib.filter (m: lib.hasInfix "chores" m)
-        (failures mustFail.tracker-with-an-unbacked-directory);
+      msgs = lib.filter (m: lib.hasInfix "chores" m) (
+        failures mustFail.tracker-with-an-unbacked-directory
+      );
     in
     if msgs == [ ] then "" else lib.head msgs;
 
   unbackedMessageNames =
-    lib.hasInfix "/config" unbackedMessage
-    && lib.hasInfix "/usr/src/app/data" unbackedMessage;
+    lib.hasInfix "/config" unbackedMessage && lib.hasInfix "/usr/src/app/data" unbackedMessage;
 
-  slotCollisionMessages = lib.filter
-    (message: lib.hasInfix "slot 66 is claimed by 2 workloads" message)
-    (failures mustFail.two-workloads-on-one-slot);
+  slotCollisionMessages = lib.filter (
+    message: lib.hasInfix "slot 66 is claimed by 2 workloads" message
+  ) (failures mustFail.two-workloads-on-one-slot);
 
-  namespaceAnchorMessages = lib.filter
-    (message: lib.hasInfix "Exactly one workload may create a namespace" message)
-    (failures mustFail.two-workloads-creating-one-namespace);
+  namespaceAnchorMessages = lib.filter (
+    message: lib.hasInfix "Exactly one workload may create a namespace" message
+  ) (failures mustFail.two-workloads-creating-one-namespace);
 
   # One root-level warning used to repeat the factory warning. Matching the workload and platform
   # term proves the shared warning is now the sole diagnostic, rather than merely finding one copy.
-  slotWithoutOriginMessages = lib.filter
-    (message:
-      lib.hasInfix "`assets` claims slot 64" message
-      && lib.hasInfix "homePlatform.origin" message)
-    (activeWarningMessages goodCfg);
+  slotWithoutOriginMessages = lib.filter (
+    message:
+    lib.hasInfix "`assets` claims slot 64" message && lib.hasInfix "homePlatform.origin" message
+  ) (activeWarningMessages goodCfg);
 
-  pinnedImageCfg = (mkEnv (lib.recursiveUpdate goodHousehold {
-    nixhome.trackers.inventory.image =
-      "registry.example.com/example/inventory:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
-  })).config;
+  pinnedImageCfg =
+    (mkEnv (
+      lib.recursiveUpdate goodHousehold {
+        nixhome.trackers.inventory.image = "registry.example.com/example/inventory:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      }
+    )).config;
 
-  wholeImageWarningMessages = lib.filter
-    (message: lib.hasInfix "carries a whole image reference" message)
-    (activeWarningMessages pinnedImageCfg);
+  wholeImageWarningMessages = lib.filter (
+    message: lib.hasInfix "carries a whole image reference" message
+  ) (activeWarningMessages pinnedImageCfg);
 
   ## ---------------------------------------------------------------------
   ## The band model, when it is part of the same render
   ## ---------------------------------------------------------------------
 
-  addressedCfg = (mkEnv (lib.recursiveUpdate goodHousehold {
-    nixhome.homePlatform.origin = "nixhome";
-    nixk3s.addressing = {
-      enable = true;
-      bands.example-personal = { base = 64; size = 16; };
-      bindings.nixhome = "example-personal";
-    };
-  })).config;
+  addressedCfg =
+    (mkEnv (
+      lib.recursiveUpdate goodHousehold {
+        nixhome.homePlatform.origin = "nixhome";
+        nixk3s.addressing = {
+          enable = true;
+          bands.example-personal = {
+            base = 64;
+            size = 16;
+          };
+          bindings.nixhome = "example-personal";
+        };
+      }
+    )).config;
 
   results = {
     # ── The floor ─────────────────────────────────────────────────────────────────────────────
-    "an empty household defines no app in the grammar at all" =
-      emptyCfg.nixk3s.apps == { };
+    "an empty household defines no app in the grammar at all" = emptyCfg.nixk3s.apps == { };
 
     "an empty household reports no slots, no domains and nothing dormant" =
       emptyCfg.nixhome.slots == { }
@@ -379,8 +432,9 @@ let
       && emptyCfg.nixhome.namespaces == { }
       && emptyCfg.nixhome.dormantWhileAsleep == [ ];
 
-    "an empty household raises no assertion of its own -- an unused module must be silent" =
-      lib.all (a: a.assertion) emptyCfg.nixidy.assertions;
+    "an empty household raises no assertion of its own -- an unused module must be silent" = lib.all (
+      a: a.assertion
+    ) emptyCfg.nixidy.assertions;
 
     "the legacy project default still resolves to default when the consumer omits it" =
       defaultProjectCfg.nixhome.homePlatform.project == "default";
@@ -393,8 +447,9 @@ let
     # workloads" is asserted as a DIFFERENCE against an empty household -- and every one of those
     # additions has to have come through the grammar.
     "every workload goes through the app grammar, and nothing goes around it" =
-      sorted (lib.subtractLists (lib.attrNames emptyCfg.applications) (lib.attrNames goodCfg.applications))
-      == workloadNames
+      sorted (
+        lib.subtractLists (lib.attrNames emptyCfg.applications) (lib.attrNames goodCfg.applications)
+      ) == workloadNames
       && sorted (lib.attrNames goodCfg.nixk3s.apps) == workloadNames;
 
     "the factory projection is exactly the hand-written translator's resolved nixk3s.apps tree" =
@@ -463,10 +518,19 @@ let
       && goodCfg.nixk3s.apps.inventory.probes.liveness.path == "/api/v1/status"
       && goodCfg.nixk3s.apps.groceries.probes.liveness.path == null
       && goodCfg.nixk3s.apps.chores.probes.liveness.path == "/"
-      && lib.all
-        (name: goodCfg.nixk3s.apps.${name}.probes.liveness.periodSeconds == 15
-          && goodCfg.nixk3s.apps.${name}.probes.liveness.failureThreshold == 6)
-        [ "assets" "inventory" "groceries" "chores" ]
+      &&
+        lib.all
+          (
+            name:
+            goodCfg.nixk3s.apps.${name}.probes.liveness.periodSeconds == 15
+            && goodCfg.nixk3s.apps.${name}.probes.liveness.failureThreshold == 6
+          )
+          [
+            "assets"
+            "inventory"
+            "groceries"
+            "chores"
+          ]
       && goodCfg.nixk3s.apps.scanner.probes.liveness == null
       && lib.all (a: a.probes.startup == null) (lib.attrValues goodCfg.nixk3s.apps);
 
@@ -477,15 +541,17 @@ let
       && goodCfg.nixk3s.apps.assets.secrets.example-assets.envFrom == false;
 
     "an application whose credentials live in its own config file names no Secret at all" =
-      goodCfg.nixk3s.apps.chores.secrets == { }
-      && goodCfg.nixk3s.apps.groceries.secrets == { };
+      goodCfg.nixk3s.apps.chores.secrets == { } && goodCfg.nixk3s.apps.groceries.secrets == { };
 
     # ── Scale-to-zero, and what it costs ──────────────────────────────────────────────────────
     "the workload with background work is the one reported dormant, and only when it sleeps" =
       goodCfg.nixhome.dormantWhileAsleep == [ "chores" ]
-      && (mkEnv (lib.recursiveUpdate goodHousehold {
-        nixhome.trackers.chores.scaling = lib.mkForce "always";
-      })).config.nixhome.dormantWhileAsleep == [ ];
+      &&
+        (mkEnv (
+          lib.recursiveUpdate goodHousehold {
+            nixhome.trackers.chores.scaling = lib.mkForce "always";
+          }
+        )).config.nixhome.dormantWhileAsleep == [ ];
 
     "the scaling class reaches the grammar, which is what decides whether a replica count renders" =
       goodCfg.nixk3s.apps.groceries.scaling == "scale-to-zero"
@@ -493,7 +559,13 @@ let
 
     # ── Slots ─────────────────────────────────────────────────────────────────────────────────
     "the slot report covers every workload that claims one" =
-      goodCfg.nixhome.slots == { assets = 64; inventory = 65; groceries = 66; chores = 67; scanner = 68; };
+      goodCfg.nixhome.slots == {
+        assets = 64;
+        inventory = 65;
+        groceries = 66;
+        chores = 67;
+        scanner = 68;
+      };
 
     "with the band model in the render, every workload carries the declaring origin and its slot" =
       lib.all (a: a.origin == "nixhome") (lib.attrValues addressedCfg.nixk3s.apps)
@@ -509,20 +581,17 @@ let
       wholeImageWarningMessages == [ ];
 
     # ── The failing direction ─────────────────────────────────────────────────────────────────
-    "every guard fires: nothing in the must-fail set renders" =
-      wronglyRendered == [ ];
+    "every guard fires: nothing in the must-fail set renders" = wronglyRendered == [ ];
 
     "and each one is refused BY THIS MODULE, not by a type error that happens to look the same" =
       refusedElsewhere == [ ];
 
-    "the wake refusal names both workloads and the arrangement that works" =
-      wakeMessageNames;
+    "the wake refusal names both workloads and the arrangement that works" = wakeMessageNames;
 
     "the unbacked-directory refusal says which directories the application writes, and where" =
       unbackedMessageNames;
 
-    "slot collision has exactly one shared factory diagnostic" =
-      lib.length slotCollisionMessages == 1;
+    "slot collision has exactly one shared factory diagnostic" = lib.length slotCollisionMessages == 1;
 
     "namespace anchor collision has exactly one shared factory diagnostic" =
       lib.length namespaceAnchorMessages == 1;
@@ -530,8 +599,7 @@ let
 
   failed = lib.attrNames (lib.filterAttrs (_: passed: !passed) results);
 in
-if failed == [ ]
-then
+if failed == [ ] then
   pkgs.writeText "nixhome-cluster-eval" ''
     control renders, the floor holds, and every guard fires:
     ${lib.concatMapStringsSep "\n" (n: "  refused: ${n}") (lib.attrNames mustFail)}
@@ -540,8 +608,10 @@ else
   throw ''
     nixhome: cluster-eval check failed. Failing assertions:
     ${lib.concatMapStringsSep "\n" (f: "  - ${f}") failed}
-    ${lib.optionalString (wronglyRendered != [ ])
-      "Declarations that rendered but had to be refused: ${lib.concatStringsSep ", " wronglyRendered}"}
+    ${lib.optionalString (
+      wronglyRendered != [ ]
+    ) "Declarations that rendered but had to be refused: ${lib.concatStringsSep ", " wronglyRendered}"}
     ${lib.optionalString (refusedElsewhere != [ ])
-      "Declarations refused by something other than this module's own guards: ${lib.concatStringsSep ", " refusedElsewhere}"}
+      "Declarations refused by something other than this module's own guards: ${lib.concatStringsSep ", " refusedElsewhere}"
+    }
   ''

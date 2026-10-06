@@ -28,7 +28,10 @@
 # question about NAMES, SHAPES and LISTS. Whether an image tag exists today, and what a cold start
 # actually costs, are facts about the world that change without this repository changing -- see
 # ../experiments/probe-readiness.sh.
-{ pkgs, lib ? pkgs.lib }:
+{
+  pkgs,
+  lib ? pkgs.lib,
+}:
 let
   catalogue = import ../lib/trackers.nix { };
 
@@ -56,35 +59,48 @@ let
 
   # Every timing field, so a probe cannot be half-specified. `path` is checked separately because
   # null is a legitimate and meaningful value there.
-  probeFields = [ "initialDelaySeconds" "periodSeconds" "timeoutSeconds" "failureThreshold" ];
+  probeFields = [
+    "initialDelaySeconds"
+    "periodSeconds"
+    "timeoutSeconds"
+    "failureThreshold"
+  ];
 
   results = {
     # ── THE NAMING RULE ───────────────────────────────────────────────────────────────────────
     "no domain is named after an application inside it, in either group" =
       lib.intersectLists domains allNames == [ ];
 
-    "and no unit is either -- the same trap one level down" =
-      lib.intersectLists units allNames == [ ];
+    "and no unit is either -- the same trap one level down" = lib.intersectLists units allNames == [ ];
 
     "a companion never shares a name with a tracker, so one key is one workload" =
       lib.intersectLists trackerNames companionNames == [ ];
 
     # ── THE TAXONOMY ──────────────────────────────────────────────────────────────────────────
     "the taxonomy is exactly two domains" =
-      sorted domains == [ "belongings" "housekeeping" ];
+      sorted domains == [
+        "belongings"
+        "housekeeping"
+      ];
 
-    "both domains are populated -- a domain nobody is in is a word, not a category" =
-      lib.all (d: inDomain d != [ ]) domains;
+    "both domains are populated -- a domain nobody is in is a word, not a category" = lib.all (
+      d: inDomain d != [ ]
+    ) domains;
 
-    "every tracker names one of them, and nothing else" =
-      lib.all (e: lib.elem e.domain domains) trackerEntries;
+    "every tracker names one of them, and nothing else" = lib.all (
+      e: lib.elem e.domain domains
+    ) trackerEntries;
 
     # ── THE OVERLAP, PINNED ───────────────────────────────────────────────────────────────────
     # The claim this repository makes out loud is that the two `object` trackers are two answers to
     # ONE question while the `product` tracker overlaps them only on the English word "inventory".
     # That claim is only worth making if it stays true.
     "the units are exactly the three the catalogue argues for" =
-      sorted units == [ "object" "product" "task" ];
+      sorted units == [
+        "object"
+        "product"
+        "task"
+      ];
 
     "the two `object` trackers are exactly the two in `belongings`" =
       sorted (withUnit "object") == sorted (inDomain "belongings");
@@ -99,47 +115,61 @@ let
     # A catalogue entry is a KIND of application, not a copy of one. Two of these migrate their own
     # schema on start, so the version is the household's decision and is required, defaultless, on
     # every declaration instead.
-    "no entry carries a version field" =
-      lib.all (e: !(e ? version)) allEntries;
+    "no entry carries a version field" = lib.all (e: !(e ? version)) allEntries;
 
     "every image is a repository with no tag -- a tag here would be a second pin nothing keeps honest" =
-      lib.all (e: isName e.image && !(lib.hasInfix ":" e.image)) allEntries;
+      lib.all (e: isName e.image && !(lib.hasInfix ":" e.image))
+        allEntries;
 
     # ── EVERY ENTRY IS COMPLETE ───────────────────────────────────────────────────────────────
-    "every entry names at least one port, and its primary is one of them" =
-      lib.all (e: e.ports != { } && (e.ports ? ${e.primaryPort})) allEntries;
+    "every entry names at least one port, and its primary is one of them" = lib.all (
+      e: e.ports != { } && (e.ports ? ${e.primaryPort})
+    ) allEntries;
 
-    "every port is a real port number" =
-      lib.all (e: lib.all (p: p > 0 && p < 65536) (lib.attrValues e.ports)) allEntries;
+    "every port is a real port number" = lib.all (
+      e: lib.all (p: p > 0 && p < 65536) (lib.attrValues e.ports)
+    ) allEntries;
 
     "every entry writes at least one directory, and every one of them is an absolute container path" =
-      lib.all (e: e.state != { } && lib.all isPath (lib.attrValues e.state)) allEntries;
+      lib.all (e: e.state != { } && lib.all isPath (lib.attrValues e.state))
+        allEntries;
 
     "every entry carries a complete readiness probe, and its path is absolute or a deliberate null" =
       lib.all
-        (e: lib.all (f: e.readiness ? ${f} && e.readiness.${f} >= 0) probeFields
+        (
+          e:
+          lib.all (f: e.readiness ? ${f} && e.readiness.${f} >= 0) probeFields
           && e.readiness.failureThreshold > 0
-          && (e.readiness.path == null || isPath e.readiness.path))
+          && (e.readiness.path == null || isPath e.readiness.path)
+        )
         allEntries;
 
-    "every entry says what it does when nobody is looking -- null is a claim, never a blank" =
-      lib.all (e: e ? background && (e.background == null || isName e.background)) allEntries;
+    "every entry says what it does when nobody is looking -- null is a claim, never a blank" = lib.all (
+      e: e ? background && (e.background == null || isName e.background)
+    ) allEntries;
 
-    "every entry names an identity model or an explicit null, and never a UID" =
-      lib.all
-        (e: e ? identity
-          && (e.identity == null || lib.elem e.identity [ "root" "puid" "runAsUser" ]))
-        allEntries;
+    "every entry names an identity model or an explicit null, and never a UID" = lib.all (
+      e:
+      e ? identity
+      && (
+        e.identity == null
+        || lib.elem e.identity [
+          "root"
+          "puid"
+          "runAsUser"
+        ]
+      )
+    ) allEntries;
 
     "every entry lists the credential variables it cannot be correct without, even when that list is empty" =
-      lib.all
-        (e: lib.isList e.requiredSecretEnv
-          && lib.all isName e.requiredSecretEnv
-          && lib.unique e.requiredSecretEnv == e.requiredSecretEnv)
-        allEntries;
+      lib.all (
+        e:
+        lib.isList e.requiredSecretEnv
+        && lib.all isName e.requiredSecretEnv
+        && lib.unique e.requiredSecretEnv == e.requiredSecretEnv
+      ) allEntries;
 
-    "every entry explains itself" =
-      lib.all (e: isName e.note) allEntries;
+    "every entry explains itself" = lib.all (e: isName e.note) allEntries;
 
     # ── THE TRAPS, BY NAME ────────────────────────────────────────────────────────────────────
     # Both are written up in ../studies/. Pinned by name rather than by a count, so a third entry
@@ -152,17 +182,16 @@ let
       && lib.all (e: e.background == null) companionEntries;
 
     "the two applications whose credentials do not arrive through the environment say so with an empty list" =
-      trackers.donetick.requiredSecretEnv == [ ]
-      && companions.barcodebuddy.requiredSecretEnv == [ ];
+      trackers.donetick.requiredSecretEnv == [ ] && companions.barcodebuddy.requiredSecretEnv == [ ];
 
     # ── COMPANIONS POINT AT SOMETHING REAL ────────────────────────────────────────────────────
-    "every companion serves a tracker this catalogue holds" =
-      lib.all (e: trackers ? ${e.serves}) companionEntries;
+    "every companion serves a tracker this catalogue holds" = lib.all (
+      e: trackers ? ${e.serves}
+    ) companionEntries;
 
-    "a companion names the tracker it feeds and nothing about where to find it" =
-      lib.all
-        (e: !(e ? domain) && !(e ? unit) && !(e ? url) && !(e ? host) && !(e ? namespace))
-        companionEntries;
+    "a companion names the tracker it feeds and nothing about where to find it" = lib.all (
+      e: !(e ? domain) && !(e ? unit) && !(e ? url) && !(e ? host) && !(e ? namespace)
+    ) companionEntries;
 
     "no tracker names a companion, so the reference runs one way and a companion can be added without touching one" =
       lib.all (e: !(e ? serves) && !(e ? companion) && !(e ? companions)) trackerEntries;
@@ -170,8 +199,8 @@ let
 
   failed = lib.attrNames (lib.filterAttrs (_: passed: !passed) results);
 in
-if failed == [ ]
-then pkgs.emptyFile
+if failed == [ ] then
+  pkgs.emptyFile
 else
   throw ''
     nixhome: catalogue-eval check failed. Failing assertions:

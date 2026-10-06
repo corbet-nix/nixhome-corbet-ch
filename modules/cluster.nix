@@ -17,51 +17,63 @@ let
 
   # Factory contexts are grouped by root name. Preserve the legacy tracker-then-companion order for
   # reports and diagnostics whose list order is visible.
-  orderedWorkloads = workloads:
-    lib.filter (x: x.root == "trackers") workloads
-    ++ lib.filter (x: x.root == "companions") workloads;
+  orderedWorkloads =
+    workloads:
+    lib.filter (x: x.root == "trackers") workloads ++ lib.filter (x: x.root == "companions") workloads;
 
-  domainOf = x:
-    if x.root == "trackers"
-    then x.entry.domain
-    else catalogue.trackers.${x.entry.serves}.domain;
+  domainOf =
+    x: if x.root == "trackers" then x.entry.domain else catalogue.trackers.${x.entry.serves}.domain;
 
-  namespaceOf = x:
-    if x.w.namespace != null
-    then x.w.namespace
-    else x.platform.namespaces.${domainOf x};
+  namespaceOf =
+    x: if x.w.namespace != null then x.w.namespace else x.platform.namespaces.${domainOf x};
 
-  sharedStateKeys = entry: w:
-    lib.filter (key: entry.state ? ${key}) (lib.attrNames w.state);
+  sharedStateKeys = entry: w: lib.filter (key: entry.state ? ${key}) (lib.attrNames w.state);
 
   # The legacy state shape has only claim and hostPath. It is deliberately redeclared after the
   # common factory state option is disabled, then translated here.
-  stateOf = entry: w:
-    lib.mapAttrs
-      (key: backing: {
-        mountPath = entry.state.${key};
-        inherit (backing) claim hostPath hostPathType readOnly;
-      })
-      (lib.getAttrs (sharedStateKeys entry w) w.state);
+  stateOf =
+    entry: w:
+    lib.mapAttrs (key: backing: {
+      mountPath = entry.state.${key};
+      inherit (backing)
+        claim
+        hostPath
+        hostPathType
+        readOnly
+        ;
+    }) (lib.getAttrs (sharedStateKeys entry w) w.state);
 
-  varsFromSecret = w: secret:
-    lib.mapAttrs (_: ref: ref.key)
-      (lib.filterAttrs (_: ref: ref.secret == secret) w.secretEnv);
+  varsFromSecret =
+    w: secret:
+    lib.mapAttrs (_: ref: ref.key) (lib.filterAttrs (_: ref: ref.secret == secret) w.secretEnv);
 
-  secretNamesOf = w:
-    lib.unique (w.envFromSecrets ++ lib.mapAttrsToList (_: ref: ref.secret) w.secretEnv);
+  secretNamesOf =
+    w: lib.unique (w.envFromSecrets ++ lib.mapAttrsToList (_: ref: ref.secret) w.secretEnv);
 
-  secretsOf = w:
-    lib.listToAttrs (map
-      (secret: lib.nameValuePair secret (
-        { inherit secret; }
-        // lib.optionalAttrs (lib.elem secret w.envFromSecrets) { envFrom = true; }
-        // lib.optionalAttrs (varsFromSecret w secret != { }) { env = varsFromSecret w secret; }
-      ))
-      (secretNamesOf w));
+  secretsOf =
+    w:
+    lib.listToAttrs (
+      map (
+        secret:
+        lib.nameValuePair secret (
+          {
+            inherit secret;
+          }
+          // lib.optionalAttrs (lib.elem secret w.envFromSecrets) { envFrom = true; }
+          // lib.optionalAttrs (varsFromSecret w secret != { }) { env = varsFromSecret w secret; }
+        )
+      ) (secretNamesOf w)
+    );
 
-  extendApp = { entry, w, app, ... }:
-    app // {
+  extendApp =
+    {
+      entry,
+      w,
+      app,
+      ...
+    }:
+    app
+    // {
       state = stateOf entry w;
       secrets = secretsOf w;
     };
@@ -84,7 +96,10 @@ let
         '';
       };
       hostPathType = lib.mkOption {
-        type = lib.types.enum [ "Directory" "DirectoryOrCreate" ];
+        type = lib.types.enum [
+          "Directory"
+          "DirectoryOrCreate"
+        ];
         default = "Directory";
         description = ''
           Whether a missing node path is an error or is created empty. Directory is deliberately
@@ -172,13 +187,20 @@ let
     };
 
     exposure = lib.mkOption {
-      type = lib.types.enum [ "internal" "nb" "public" ];
+      type = lib.types.enum [
+        "internal"
+        "nb"
+        "public"
+      ];
       default = "internal";
       description = "Who can reach this workload, as a class and never an address.";
     };
 
     scaling = lib.mkOption {
-      type = lib.types.enum [ "always" "scale-to-zero" ];
+      type = lib.types.enum [
+        "always"
+        "scale-to-zero"
+      ];
       default = "always";
       description = "Whether the workload always runs or may idle at zero replicas.";
     };
@@ -233,7 +255,10 @@ let
     };
 
     reaches = lib.mkOption {
-      type = lib.types.enum [ "in-cluster" "front" ];
+      type = lib.types.enum [
+        "in-cluster"
+        "front"
+      ];
       default = "in-cluster";
       description = ''
         How the companion reaches its tracker. A companion cannot use the in-cluster Service when
@@ -272,18 +297,18 @@ let
 
   coversWholesale = w: w.envFromSecrets != [ ];
   namedVars = w: lib.attrNames w.secretEnv;
-  uncovered = x:
-    if coversWholesale x.w
-    then [ ]
-    else lib.subtractLists (namedVars x.w) x.entry.requiredSecretEnv;
+  uncovered =
+    x: if coversWholesale x.w then [ ] else lib.subtractLists (namedVars x.w) x.entry.requiredSecretEnv;
 
   trackerWorkloads = workloads: lib.filter (x: x.root == "trackers") workloads;
   companionWorkloads = workloads: lib.filter (x: x.root == "companions") workloads;
-  servedBy = workloads: x:
-    lib.filter (tracker: tracker.name == x.w.serves) (trackerWorkloads workloads);
+  servedBy =
+    workloads: x: lib.filter (tracker: tracker.name == x.w.serves) (trackerWorkloads workloads);
 
-  stateAssertions = workloads: lib.concatMap
-    (x:
+  stateAssertions =
+    workloads:
+    lib.concatMap (
+      x:
       let
         inherit (x) name w entry;
       in
@@ -299,9 +324,9 @@ let
             + "container's own filesystem, and loses it at the next restart.";
         }
         {
-          assertion = lib.all
-            (backing: (backing.claim == null) != (backing.hostPath == null))
-            (lib.attrValues w.state);
+          assertion = lib.all (backing: (backing.claim == null) != (backing.hostPath == null)) (
+            lib.attrValues w.state
+          );
           message =
             "nixhome: `${name}` backs a directory with neither or both of `claim` and `hostPath`. "
             + "State needs exactly one backing: an existing claim by name, or a path on the node.";
@@ -309,17 +334,21 @@ let
         {
           assertion = uncovered x == [ ];
           message =
-            "nixhome: `${name}` cannot be correct without " + showList entry.requiredSecretEnv
-            + " in its environment, and nothing here supplies " + showList (uncovered x)
+            "nixhome: `${name}` cannot be correct without "
+            + showList entry.requiredSecretEnv
+            + " in its environment, and nothing here supplies "
+            + showList (uncovered x)
             + ". Name the variable in `secretEnv` (a Secret and a key, never a value), or load a whole "
             + "Secret with `envFromSecrets`. See that entry's own note in lib/trackers.nix for what the "
             + "variable is and what goes wrong when it is absent or changes.";
         }
-      ])
-    workloads;
+      ]
+    ) workloads;
 
-  companionAssertions = workloads: lib.concatMap
-    (x:
+  companionAssertions =
+    workloads:
+    lib.concatMap (
+      x:
       let
         inherit (x) name w entry;
         served = servedBy workloads x;
@@ -343,10 +372,7 @@ let
             + "feeds `${entry.serves}` and speaks nothing else. Point it at a declaration of that application.";
         }
         {
-          assertion =
-            served == [ ]
-            || w.reaches == "front"
-            || (lib.head served).w.scaling != "scale-to-zero";
+          assertion = served == [ ] || w.reaches == "front" || (lib.head served).w.scaling != "scale-to-zero";
           message =
             "nixhome: companion `${name}` reaches `${w.serves}` in-cluster, and "
             + "`${w.serves}` is declared `scale-to-zero`. A wake front stands in front of the address "
@@ -356,111 +382,110 @@ let
             + "same address everything else uses (which lets BOTH of them idle at zero), or take "
             + "`${w.serves}` off scale-to-zero.";
         }
-      ])
-    (companionWorkloads workloads);
+      ]
+    ) (companionWorkloads workloads);
 
-  householdAssertions = workloads:
+  householdAssertions =
+    workloads:
     let
       ordered = orderedWorkloads workloads;
       usedNamespaces = lib.unique (map namespaceOf ordered);
       declaredDomains = lib.unique (map domainOf ordered);
-      domainsIn = namespace:
-        lib.filter
-          (domain: lib.any (x: domainOf x == domain && namespaceOf x == namespace) ordered)
-          declaredDomains;
+      domainsIn =
+        namespace:
+        lib.filter (
+          domain: lib.any (x: domainOf x == domain && namespaceOf x == namespace) ordered
+        ) declaredDomains;
     in
-    lib.concatMap
-      (namespace: [
-        {
-          assertion = !(lib.elem namespace catalogueNames);
-          message =
-            "nixhome: namespace `${namespace}` is the name of an application this catalogue holds. "
-            + "A namespace named after one of the things inside it reads as though that thing defined "
-            + "the group, and the next application filed there gets filed by resemblance rather than "
-            + "by the rule. The domains are " + showList domains
-            + " -- name the namespace for what the group IS.";
-        }
-        {
-          assertion = lib.length (domainsIn namespace) <= 1;
-          message =
-            "nixhome: namespace `${namespace}` holds workloads from more than one domain: "
-            + showList (domainsIn namespace)
-            + ". The domains are what separates the record of WHAT YOU KEEP from the record of what "
-            + "runs out and what comes round, and one namespace holding both is the split written down "
-            + "and not acted on. Give each domain its own namespace in "
-            + "`nixhome.homePlatform.namespaces`.";
-        }
-      ])
-      usedNamespaces;
+    lib.concatMap (namespace: [
+      {
+        assertion = !(lib.elem namespace catalogueNames);
+        message =
+          "nixhome: namespace `${namespace}` is the name of an application this catalogue holds. "
+          + "A namespace named after one of the things inside it reads as though that thing defined "
+          + "the group, and the next application filed there gets filed by resemblance rather than "
+          + "by the rule. The domains are "
+          + showList domains
+          + " -- name the namespace for what the group IS.";
+      }
+      {
+        assertion = lib.length (domainsIn namespace) <= 1;
+        message =
+          "nixhome: namespace `${namespace}` holds workloads from more than one domain: "
+          + showList (domainsIn namespace)
+          + ". The domains are what separates the record of WHAT YOU KEEP from the record of what "
+          + "runs out and what comes round, and one namespace holding both is the split written down "
+          + "and not acted on. Give each domain its own namespace in "
+          + "`nixhome.homePlatform.namespaces`.";
+      }
+    ]) usedNamespaces;
 
-  legacyAssertions = workloads:
-    let ordered = orderedWorkloads workloads;
-    in stateAssertions ordered ++ companionAssertions ordered ++ householdAssertions ordered;
-
-  legacyWarnings = workloads:
+  legacyAssertions =
+    workloads:
     let
       ordered = orderedWorkloads workloads;
-      creatorsOf = namespace:
-        map (x: x.name)
-          (lib.filter (x: x.w.createNamespace && namespaceOf x == namespace) ordered);
+    in
+    stateAssertions ordered ++ companionAssertions ordered ++ householdAssertions ordered;
+
+  legacyWarnings =
+    workloads:
+    let
+      ordered = orderedWorkloads workloads;
+      creatorsOf =
+        namespace:
+        map (x: x.name) (lib.filter (x: x.w.createNamespace && namespaceOf x == namespace) ordered);
       usedNamespaces = lib.unique (map namespaceOf ordered);
     in
-    map
-      (x: {
-        when = x.entry.background != null && x.w.scaling == "scale-to-zero";
-        message =
-          "nixhome: `${x.name}` scales to zero, and while it is at zero it is not running "
-          + "${x.entry.background}. That work is not late, it is never evaluated until the next request "
-          + "wakes the pod. For a household that is often an acceptable trade -- it is a decision rather "
-          + "than a fault -- but it is a decision, so it is said here instead of being discovered from a "
-          + "reminder that never arrived.";
-      })
-      ordered
-    ++ map
-      (x: {
-        when = x.entry.requiredSecretEnv != [ ] && coversWholesale x.w && namedVars x.w == [ ];
-        message =
-          "nixhome: `${x.name}` needs " + showList x.entry.requiredSecretEnv
-          + " and receives whole Secret(s) " + showList x.w.envFromSecrets
-          + " instead. Nothing here can see inside a Secret, so a missing or misspelled key is not "
-          + "catchable at eval and will surface as the application's own startup error. Name the "
-          + "variables in `secretEnv` if you want that checked.";
-      })
-      ordered
-    ++ map
-      (namespace: {
-        when = creatorsOf namespace == [ ];
-        message =
-          "nixhome: nothing declared here anchors namespace `${namespace}`, so it must already "
-          + "exist or be created by the tenancy layer. That is a perfectly good arrangement -- it is "
-          + "the better one for a namespace that outlives every workload in it -- but a render into a "
-          + "namespace nobody created fails at sync rather than at eval, which is a long way from the cause.";
-      })
-      usedNamespaces;
+    map (x: {
+      when = x.entry.background != null && x.w.scaling == "scale-to-zero";
+      message =
+        "nixhome: `${x.name}` scales to zero, and while it is at zero it is not running "
+        + "${x.entry.background}. That work is not late, it is never evaluated until the next request "
+        + "wakes the pod. For a household that is often an acceptable trade -- it is a decision rather "
+        + "than a fault -- but it is a decision, so it is said here instead of being discovered from a "
+        + "reminder that never arrived.";
+    }) ordered
+    ++ map (x: {
+      when = x.entry.requiredSecretEnv != [ ] && coversWholesale x.w && namedVars x.w == [ ];
+      message =
+        "nixhome: `${x.name}` needs "
+        + showList x.entry.requiredSecretEnv
+        + " and receives whole Secret(s) "
+        + showList x.w.envFromSecrets
+        + " instead. Nothing here can see inside a Secret, so a missing or misspelled key is not "
+        + "catchable at eval and will surface as the application's own startup error. Name the "
+        + "variables in `secretEnv` if you want that checked.";
+    }) ordered
+    ++ map (namespace: {
+      when = creatorsOf namespace == [ ];
+      message =
+        "nixhome: nothing declared here anchors namespace `${namespace}`, so it must already "
+        + "exist or be created by the tenancy layer. That is a perfectly good arrangement -- it is "
+        + "the better one for a namespace that outlives every workload in it -- but a render into a "
+        + "namespace nobody created fails at sync rather than at eval, which is a long way from the cause.";
+    }) usedNamespaces;
 
-  reportsOf = workloads:
+  reportsOf =
+    workloads:
     let
       ordered = orderedWorkloads workloads;
       declaredDomains = lib.unique (map domainOf ordered);
     in
     {
       nixhome = {
-        slots = lib.listToAttrs
-          (map
-            (x: lib.nameValuePair x.name x.w.slot)
-            (lib.filter (x: x.w.slot != null) ordered));
-        domains = lib.listToAttrs
-          (map (x: lib.nameValuePair x.name (domainOf x)) ordered);
-        namespaces = lib.listToAttrs
-          (map
-            (domain:
-              lib.nameValuePair domain
-                (namespaceOf (lib.head (lib.filter (x: domainOf x == domain) ordered))))
-            declaredDomains);
-        dormantWhileAsleep = map (x: x.name)
-          (lib.filter
-            (x: x.entry.background != null && x.w.scaling == "scale-to-zero")
-            ordered);
+        slots = lib.listToAttrs (
+          map (x: lib.nameValuePair x.name x.w.slot) (lib.filter (x: x.w.slot != null) ordered)
+        );
+        domains = lib.listToAttrs (map (x: lib.nameValuePair x.name (domainOf x)) ordered);
+        namespaces = lib.listToAttrs (
+          map (
+            domain:
+            lib.nameValuePair domain (namespaceOf (lib.head (lib.filter (x: domainOf x == domain) ordered)))
+          ) declaredDomains
+        );
+        dormantWhileAsleep = map (x: x.name) (
+          lib.filter (x: x.entry.background != null && x.w.scaling == "scale-to-zero") ordered
+        );
       };
     };
 
@@ -500,10 +525,13 @@ let
         { belongings = "example-belongings"; housekeeping = "example-housekeeping"; }
       '';
       type = lib.types.submodule {
-        options = lib.genAttrs domains (domain: lib.mkOption {
-          type = lib.types.str;
-          description = "Namespace for the `${domain}` domain.";
-        });
+        options = lib.genAttrs domains (
+          domain:
+          lib.mkOption {
+            type = lib.types.str;
+            description = "Namespace for the `${domain}` domain.";
+          }
+        );
       };
       default = { };
     };

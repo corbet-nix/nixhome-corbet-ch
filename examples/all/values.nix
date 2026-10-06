@@ -26,7 +26,9 @@
 
   # A cluster fact the app grammar refuses to guess: which node holds the directories that node-path
   # state lives on. Set once here instead of on every workload.
-  nixk3s.appPlatform.hostPathNodeSelector = { "kubernetes.io/hostname" = "example-node"; };
+  nixk3s.appPlatform.hostPathNodeSelector = {
+    "kubernetes.io/hostname" = "example-node";
+  };
 
   # The band model, with the layout a consumer would supply. Every value is invented: the model
   # ships no band, no base and no binding, because which category owns which run of the number space
@@ -67,7 +69,10 @@
       exposure = "public";
       createNamespace = true;
       state.data.hostPath = "/example/state/assets";
-      secretEnv.DUMBASSETS_PIN = { secret = "example-assets"; key = "pin"; };
+      secretEnv.DUMBASSETS_PIN = {
+        secret = "example-assets";
+        key = "pin";
+      };
     };
 
     # The home inventory, beside it and deliberately so: same domain, same question, a different
@@ -83,7 +88,10 @@
       # Named rather than loaded wholesale, so its absence is caught here instead of in a startup
       # log. A different value invalidates every session and every API key while leaving the
       # inventory itself untouched — see the catalogue entry.
-      secretEnv.HBOX_AUTH_API_KEY_PEPPER = { secret = "example-inventory"; key = "pepper"; };
+      secretEnv.HBOX_AUTH_API_KEY_PEPPER = {
+        secret = "example-inventory";
+        key = "pepper";
+      };
     };
 
     # ── housekeeping: what runs out, and what comes round ──────────────────────────────────────
