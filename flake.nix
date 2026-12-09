@@ -58,6 +58,10 @@
       lib.cluster = self.nixidyModules.nixhome;
       lib.trackers = import ./lib/trackers.nix { };
 
+      # User homes as data (a second, independent subject of this repository: see docs/homes.md). A pure library over a consumer's facts,
+      # like a layout function: which home datasets a host carries, what is delivered into each, and the drives every consumer gets.
+      lib.homes = import ./lib/homes.nix { };
+
       # `nix flake check` evaluates none of the module outputs on its own, so a green check on this
       # repository without these three files would cover nothing but flake syntax.
       checks = forAllSystems (
@@ -98,6 +102,9 @@
           # on, or whose store is mounted somewhere the application does not write -- none of that
           # is an eval error, and the second one presents an empty inventory as the truth.
           cluster-render = import ./checks/cluster-render.nix { inherit pkgs lib env; };
+
+          # 4. The homes library against its placeholder facts (examples/homes/values.nix).
+          homes-eval = import ./checks/homes-eval.nix { inherit pkgs lib; };
         }
       );
 

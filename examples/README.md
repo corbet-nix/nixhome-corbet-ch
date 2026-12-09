@@ -3,6 +3,7 @@
 Placeholder values that make this repository's checks real, and the shortest readable answer to
 "what does a declaration actually look like".
 
+- [`homes/values.nix`](homes/values.nix) — placeholder facts for `lib.homes`: a storage host with a container seat and two virtual machines, and a laptop that carries one of the same homes.
 - [`all/values.nix`](all/values.nix) — one complete household: both domains in two namespaces, each
   anchored by exactly one workload; an application that must run as root and takes its whole access
   model from one named Secret key, beside one that runs as a supplied UID and needs a named key of a

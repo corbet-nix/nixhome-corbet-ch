@@ -50,12 +50,15 @@ asserts that this relationship stays true.
 | `nixidyModules.default` | Alias of `nixidyModules.nixhome`. |
 | `lib.cluster` | The same module, for a consumer that wants to inspect it. |
 | `lib.trackers` | The raw catalogue. |
-| `checks.<system>.*` | `catalogue-eval`, `cluster-eval`, `cluster-render`. |
+| `lib.homes` | User homes as data: a pure library over a consumer's facts ([docs/homes.md](docs/homes.md)). |
+| `checks.<system>.*` | `catalogue-eval`, `cluster-eval`, `cluster-render`, `homes-eval`. |
 | `formatter.<system>` | `nixfmt-rfc-style`. |
 
 There are no `nixosModules`, no `homeManagerModules`, no `systemManagerModules`, and no `packages`.
 A household's record lives in a cluster and is read through a browser, so this repository has no
-host plane to declare.
+host plane to declare. `lib.homes` is a separate subject: user homes on a storage host (which home
+datasets exist, what is delivered into each, which drive a container or virtual machine gets). It
+is a library only and shares nothing with the catalogue.
 
 ## Usage
 
@@ -272,17 +275,20 @@ Evaluation warns, without failing:
 
 ## Checks and tests
 
-`nix flake check` evaluates three checks for `x86_64-linux` and `aarch64-linux`:
+`nix flake check` evaluates four checks for `x86_64-linux` and `aarch64-linux`:
 
 | Check | What it verifies |
 |---|---|
 | `catalogue-eval` | The catalogue's integrity: no domain or unit is named after an application; a companion never shares a name with a tracker; exactly the two domains exist and both are populated; exactly three units exist; the two `object` trackers are exactly the two `belongings` entries; no entry carries a version and every image is an untagged repository; every entry has at least one port and an absolute state path, a complete probe, an explicit `background` (including `null`), an identity model or explicit `null`, a `requiredSecretEnv` list, and a note; the root-only image and the scheduled application are exactly the two trap entries the studies are about; every companion serves a catalogue tracker and names nothing about where to find it; no tracker names a companion. |
 | `cluster-eval` | The module resolves an empty household to no apps and no assertions, and a complete household to exactly its declared workloads, all through the grammar. It asserts namespace resolution from domain, companion inheritance, catalogue knowledge reaching the grammar (image, port, mount path, probes, environment, merged policy), credentials as references, slot reports, band-model origin behaviour, and the default project. It then requires eleven deliberately broken declarations each to be refused by this module's own guard, and asserts the text of the wake and unbacked-directory messages. |
+| `homes-eval` | `lib.homes` against placeholder facts: home and user paths, delivered categories, catalog rows (plain parents included), view, directory and app-data drives, a per-host pick, declared rights, and the report of an absent home, directory, view, Documents volume or scope. |
 | `cluster-render` | It parses the manifests rendered from [`examples/all/values.nix`](examples/all/values.nix) with `yq-go` and asserts them field by field: namespaces, images, container and Service ports, mount paths and host-path backings, `Recreate` strategy, node pinning, `secretKeyRef` references with no rendered Secret, catalogue environment merged with declared policy, probe paths and timing, replica counts and scale-to-zero handling, the `Prune=false` annotation on created namespaces, project and destination, absence of verbatim manifests, and absence of pinned addresses, external IPs, and node ports. |
 
 The checks are derivations: `catalogue-eval` returns an empty file or throws, `cluster-eval` returns
 a text file listing the refused cases or throws, and `cluster-render` runs a build that parses the
-rendered tree. The render check forces evaluation of the whole manifest tree because it builds the
+rendered tree. `homes-eval` resolves [`examples/homes/values.nix`](examples/homes/values.nix) on two
+hosts, asserts every derived path, catalog row and drive, and requires each of five broken facts to be
+reported. The render check forces evaluation of the whole manifest tree because it builds the
 environment package.
 
 CI is configured in [`.ci/ccid.toml`](.ci/ccid.toml) and run by [`.ci/run-cached.sh`](.ci/run-cached.sh).
@@ -302,8 +308,9 @@ declared readiness endpoint takes to answer. It needs a container runtime and ne
 | `flake.nix` | Module outputs, `lib.*`, `checks`, `formatter`. |
 | `lib/trackers.nix` | The catalogue: four trackers and one companion, with their domains, units, and runtime knowledge. |
 | `modules/cluster.nix` | The module: translates declarations into `nixk3s.apps`, resolves namespaces from domains, and governs companions. |
-| `checks/` | The three checks above. |
+| `checks/` | The four checks above. |
 | `examples/all/values.nix` | Placeholder household used by the render check. |
+| `lib/homes.nix`, `docs/homes.md`, `examples/homes/values.nix` | The homes library, its documentation and its placeholder facts. |
 | `experiments/probe-readiness.sh` | Hand-run readiness measurement. |
 | `studies/` | Written-up findings that changed decisions in the repository. |
 | `.ci/`, `.forgejo/` | CI selection and the Forgejo workflow adapter. |
@@ -324,7 +331,7 @@ band that the origin binds is fleet layout owned elsewhere.
 
 ## Status
 
-Pre-alpha. The catalogue, the module, and the three checks are in place.
+Pre-alpha. The catalogue, the module, the homes library and the four checks are in place.
 
 ## Licence
 
