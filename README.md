@@ -1,289 +1,330 @@
 # nixhome
 
-**The self-hosted applications that run a household, declared: what you own, what you have to
-restock, and what has to get done — with the knowledge that makes each one actually run.**
+A catalogue of the self-hosted applications that run a household, and a nixidy module that
+declares them: applications whose record is **what you own** (`belongings`) and applications whose
+record is **what runs out or comes round** (`housekeeping`). The module defines into
+[nixk3s](https://git.corbet.ch/corbet-nix/nixk3s-corbet-ch)'s app grammar and renders no Kubernetes
+object of its own.
 
-It renders no Kubernetes object of its own. Everything expressible as an app is expressed in
-[nixk3s](https://github.com/corbet-nix/nixk3s-corbet-ch)'s app grammar; what this repository adds
-is the one thing that grammar cannot know — what a household application *is*.
+This repository is one module in a family of independently usable `nix*` repositories. It takes
+`nixk3s` (the app grammar and the consumer-module factory) and `nixidy` (the renderer) as flake
+inputs. No other repository in the family lists this one as a flake input.
 
-## Two domains, and the rule that separates them
+## The catalogue
 
-A household record is one of two things, and which one is a property of the software rather than a
-preference:
+[`lib/trackers.nix`](lib/trackers.nix) holds one entry per application. Each entry carries the
+knowledge that makes the application run: container ports, the directories it writes, its probe
+shape and timing, the environment it needs in order to be correct, its identity model, the
+credential variables it cannot start without, and what it does while nobody is looking.
 
-> **`belongings`** — the record names a **thing you keep**: one durable object with its own
-> identity, answering where it is, what it cost, and when its warranty or its next service falls
-> due. Rows are created once and deleted once, and nothing about a belonging is a quantity.
->
-> **`housekeeping`** — the record names something that **runs out or comes round**: a quantity that
-> depletes and has to be restocked, or an obligation that recurs on a schedule. The row is not the
-> point; the level and the date are, and both move without anybody editing anything.
+The catalogue has two groups:
 
-**The tell, when a candidate looks like both: does the record get consumed?** A drill is a
-belonging. The drill bits you use up are stock. "Sharpen the bits every spring" is a chore. Same
-shelf, three different records, and only the first is still there in five years with the same
-identity.
+- **`trackers`** — applications whose product is a record that outlives every session with it, and
+  which are authoritative for what they record.
+- **`companions`** — applications that exist only to feed a tracker. They keep no record of their
+  own; everything they do becomes a change in somebody else's database.
 
-The split is **load-bearing, not decorative**: a workload's namespace comes from its domain, so the
-distinction decides where things land instead of merely describing them. And **neither domain is
-named after an application inside it** — that is a rule, enforced twice. No domain name may be a
-catalogue key (`checks/catalogue-eval.nix`), and no *namespace value a consumer supplies* may be
-one either (`modules/cluster.nix` refuses it). A group named after one of its members reads as
-though that member were the group's definition, and the next candidate then gets filed by
-resemblance to it rather than by the rule.
+Every tracker names a `domain`. The split is structural: a workload's namespace is resolved from
+its domain.
 
-## What this is
+| Key | Group | Domain | `unit` | Image | Primary port | State directories | Identity model | Background work | Required secret env |
+|---|---|---|---|---|---|---|---|---|---|
+| `dumbassets` | tracker | `belongings` | `object` | `dumbwareio/dumbassets` | 3000 | `data` → `/app/data` | `root` | none | `DUMBASSETS_PIN` |
+| `homebox` | tracker | `belongings` | `object` | `ghcr.io/sysadminsmedia/homebox` | 7745 | `data` → `/data` | `runAsUser` | none | `HBOX_AUTH_API_KEY_PEPPER` |
+| `grocy` | tracker | `housekeeping` | `product` | `lscr.io/linuxserver/grocy` | 80 | `config` → `/config` | `puid` | none | none |
+| `donetick` | tracker | `housekeeping` | `task` | `donetick/donetick` | 2021 | `config` → `/config`, `data` → `/usr/src/app/data` | `runAsUser` | reminder scheduler and realtime channel | none |
+| `barcodebuddy` | companion (serves `grocy`) | `housekeeping` (inherited) | — | `f0rc3/barcodebuddy` | 80 | `config` → `/config` | not established (`null`) | none | none |
 
-A catalogue in two groups and one option namespace, `nixhome`, like every repository in this family.
+`identity` is always a model — `root`, `puid`, or `runAsUser` — or an explicit `null`; it never
+carries a UID or GID. Those numbers are consumer values.
 
-**[`lib/trackers.nix`](lib/trackers.nix)** — what a household runs, in two groups because the subject
-genuinely contains two kinds of workload. `trackers` are applications whose product **is** a record
-that outlives every session with it, and which are authoritative for whatever they record.
-`companions` exist only to **feed** a tracker: they keep no record of their own, everything they do
-becomes a change in somebody else's database, and turning one off loses a way of writing rather than
-anything written.
+The two `object` trackers answer the same question and are both in `belongings`; `grocy` tracks a
+product type with a level, not individual objects. [`checks/catalogue-eval.nix`](checks/catalogue-eval.nix)
+asserts that this relationship stays true.
 
-Each entry carries the application's own knowledge: which port it listens on, which directories it
-writes and what is lost when one of them is not mounted, how long its schema migration takes before
-a probe means anything, which environment variables carry a credential it cannot start without,
-which identity model its image implements, and **what it does when nobody is looking**.
+## Flake outputs
+
+| Output | Contents |
+|---|---|
+| `nixidyModules.nixhome` | The module. Composed into a nixidy environment alongside `nixk3s.nixidyModules.apps`. |
+| `nixidyModules.default` | Alias of `nixidyModules.nixhome`. |
+| `lib.cluster` | The same module, for a consumer that wants to inspect it. |
+| `lib.trackers` | The raw catalogue. |
+| `checks.<system>.*` | `catalogue-eval`, `cluster-eval`, `cluster-render`. |
+| `formatter.<system>` | `nixfmt-rfc-style`. |
+
+There are no `nixosModules`, no `homeManagerModules`, no `systemManagerModules`, and no `packages`.
+A household's record lives in a cluster and is read through a browser, so this repository has no
+host plane to declare.
+
+## Usage
+
+The module requires the nixk3s app grammar to be imported beside it, because `nixk3s.apps` is
+declared there. When slots are handed to the nixk3s band model, the addressing module is imported
+too.
 
 ```nix
-# Composed into a nixidy environment ALONGSIDE nixk3s's app grammar.
-# Every value below is a fleet fact the consumer supplies; this repository ships none of them.
-nixhome.homePlatform = {
-  namespaces = { belongings = "…"; housekeeping = "…"; };  # one per domain, no defaults
-  project = "…";
-  origin = "nixhome";                                      # hands the slots to the band model
-};
-
-nixhome.trackers = {
-  things   = { tracker = "dumbassets"; version = "…"; slot = N;
-               state.data.hostPath = "…";                       # where inside the container is ours
-               secretEnv.DUMBASSETS_PIN = { secret = "…"; key = "…"; }; };  # by name, never by value
-  stuff    = { tracker = "homebox";  version = "…"; slot = N + 1; … };
-  supplies = { tracker = "grocy";    version = "…"; slot = N + 2; scaling = "scale-to-zero"; … };
-  jobs     = { tracker = "donetick"; version = "…"; slot = N + 3;
-               state = { config.hostPath = "…"; data.hostPath = "…"; }; };  # two, and both are needed
-};
-
-# No record of its own. Its tracker idles at zero, so it must arrive through the same front
-# everything else uses — the in-cluster route is refused at eval, because it would wake nothing.
-nixhome.companions.scanner = {
-  companion = "barcodebuddy"; serves = "supplies"; version = "…"; slot = N + 4;
-  reaches = "front";
-};
+nixidy.lib.mkEnv {
+  inherit pkgs;
+  modules = [
+    nixk3s.nixidyModules.apps          # required: declares nixk3s.apps
+    nixk3s.nixidyModules.addressing    # only when using the band model
+    nixhome.nixidyModules.nixhome
+    ./values.nix
+  ];
+}
 ```
 
-## Four applications, three of which answer one question
+A minimal `values.nix` for that environment:
 
-Stated plainly rather than papered over, because a reader will notice it in the first minute: an
-asset tracker, a home inventory and a household ERP with stock management **all** claim to track
-what you have. Two of them genuinely overlap.
+```nix
+{
+  nixidy.target.repository = "https://example.org/example-org/example-gitops.git";
+  nixidy.target.branch = "main";
 
-The distinction that survives contact with the software is **what one row is**, and it is a field
-(`unit`) rather than a paragraph:
+  # nixk3s: the node that holds node-path state, and the band model the
+  # origin below hands slots to.
+  nixk3s.appPlatform.hostPathNodeSelector = {
+    "kubernetes.io/hostname" = "host-a";
+  };
+  nixk3s.addressing = {
+    enable = true;
+    bands.example-personal = {
+      base = 64;
+      size = 16;
+    };
+    bindings.nixhome = "example-personal";
+  };
 
-| `unit` | one row is | in domain |
-|---|---|---|
-| `object` | one physical thing, identified individually and kept. Two of the same model are two rows, because the warranty and the receipt belong to one of them. | `belongings` |
-| `product` | a **type**, carrying a quantity. The record knows you hold six; it does not know which six, and there is nowhere to put a serial number. | `housekeeping` |
-| `task` | an obligation with a recurrence rule and no physical referent at all — what is stored is when it is next due and who owes it. | `housekeeping` |
+  nixhome.homePlatform = {
+    namespaces = {
+      belongings = "example-belongings";
+      housekeeping = "example-housekeeping";
+    };
+    project = "example-home";
+    origin = "nixhome"; # optional: hand declared slots to the band model
+  };
 
-So the honest summary is one sentence instead of three vague ones. **The two `object` trackers are
-two answers to one question**: a household running both has two places an object can be recorded and
-nothing that reconciles them, which is a decision to make once and write down rather than a bug —
-some households really do want a small PIN-gated list of valuables separate from the
-everything-in-the-house database. **The household ERP overlaps them only on the English word
-"inventory"**, because a quantity that moves is not an inventory of objects.
+  nixhome.trackers.example-assets = {
+    tracker = "dumbassets";
+    version = "1.2.3";
+    slot = 64;
+    createNamespace = true;
+    state.data.hostPath = "/srv/example/assets";
+    secretEnv.DUMBASSETS_PIN = {
+      secret = "example-assets";
+      key = "pin";
+    };
+  };
 
-The option surface makes that visible instead of hiding it, and
-[`checks/catalogue-eval.nix`](checks/catalogue-eval.nix) asserts that the two `object` trackers are
-exactly the two in `belongings` — so the claim cannot quietly stop being true. Full reasoning, with
-the evidence:
-[`studies/four-applications-and-one-question-what-do-i-have.md`](studies/four-applications-and-one-question-what-do-i-have.md).
+  nixhome.trackers.example-groceries = {
+    tracker = "grocy";
+    version = "1.2.3";
+    slot = 66;
+    scaling = "scale-to-zero";
+    createNamespace = true;
+    state.config.hostPath = "/srv/example/groceries";
+    env = {
+      PUID = "1234";
+      PGID = "1234";
+      TZ = "UTC";
+    };
+  };
 
-## It consumes the app grammar; it does not reimplement Kubernetes
+  nixhome.companions.example-scanner = {
+    companion = "barcodebuddy";
+    serves = "example-groceries";
+    version = "1.2.3";
+    slot = 68;
+    scaling = "scale-to-zero";
+    reaches = "front";
+    state.config.hostPath = "/srv/example/groceries/scanner";
+  };
+}
+```
 
-`modules/cluster.nix` **defines into `nixk3s.apps`** and renders nothing itself. Each application
-declares an image, ports, state, secrets, an exposure class and a scaling class in the grammar's own
-vocabulary, and the grammar renders the Application, the Namespace, the Deployment and the Service.
-Import the grammar alongside this module — it is a hard requirement, and a version of this module
-that quietly rendered its own Deployments when the grammar was absent would be the second
-implementation this repository exists to not have.
+[`examples/all/values.nix`](examples/all/values.nix) is the complete placeholder household the
+render check uses. Nothing in it is a real fleet fact.
 
-**There is no second route out of it here**, and that is worth stating because a sibling repository
-in this family has one: a database tier has to deliver an operator's vendor chart and a custom
-resource whose schema belongs to somebody else's API version, so it renders those one level below
-the grammar and counts them. Nothing in a household is shaped like that — four applications and a
-companion, each an image with a port and a directory. **The untyped surface here is empty, and
-`checks/cluster-eval.nix` asserts that it stays empty.**
+## Options
 
-Neither flake is an input of the other for a consumer. `nixk3s` and `nixidy` are **checks-only**
-inputs here, so `nix flake check` can render this module through the real grammar and assert the
-manifests that come out — rather than asserting that a module which merely mentions `nixk3s.apps`
-evaluates.
+All options live under the `nixhome` namespace. Names, types, and defaults below are taken from
+[`modules/cluster.nix`](modules/cluster.nix), or from the shared consumer factory where the table
+says so.
 
-## Scale-to-zero, and what it actually costs
+### `nixhome.homePlatform.*`
 
-A household application is opened for a few minutes a day, so idling it at zero replicas is most of
-the reason to run a wake front at all. It is **lossless** for an application that computes everything
-in answer to a request, and **lossy in an invisible way** for one that does work on a timer: the
-reminders are not late, the interval never happened, and the first thing that runs after a wake is a
-fresh evaluation of what is due *now*.
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.homePlatform.namespaces` | submodule | `{ }` | Namespace per catalogue domain. |
+| `nixhome.homePlatform.namespaces.belongings` | string | no default | Namespace for the `belongings` domain. Required once a workload of that domain is declared. |
+| `nixhome.homePlatform.namespaces.housekeeping` | string | no default | Namespace for the `housekeeping` domain. Required once a workload of that domain is declared. |
+| `nixhome.homePlatform.project` | string | `"default"` | Delivery project the rendered Applications belong to. |
+| `nixhome.homePlatform.origin` | string or `null` | `null` | When set, hands each declared slot to the nixk3s band model under that origin name. |
 
-That is knowledge about the application rather than a preference, so the catalogue carries it
-(`background`), the module **warns naming exactly what stops**, and `nixhome.dormantWhileAsleep` is
-a countable list of the workloads it applies to — because every entry on it is a household deciding
-that a reminder arriving on the next visit is good enough, and a decision like that should be in one
-place rather than reconstructed from four declarations.
-[`studies/scale-to-zero-is-not-free-for-an-application-with-a-scheduler.md`](studies/scale-to-zero-is-not-free-for-an-application-with-a-scheduler.md)
+### `nixhome.trackers.<name>.*`
 
-**Its second-order consequence is refused rather than warned about.** A wake front stands in front of
-the address the outside world uses, never in front of the in-cluster Service — so a companion that
-dials the Service of a sleeping tracker reaches a Deployment with no pods, nothing wakes, and the
-write is lost while both workloads report healthy. Pointing the companion at the same front
-everybody else uses fixes it completely and lets **both** idle at zero, which is why
-`companions.<name>.reaches` exists and why the broken combination fails eval by name.
-[`studies/a-companion-cannot-wake-the-tracker-it-depends-on.md`](studies/a-companion-cannot-wake-the-tracker-it-depends-on.md)
+`<name>` is a declaration key chosen by the consumer. The workload's namespace is resolved from
+the catalogue domain of the tracker it selects.
 
-## Three identity models across four images
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.trackers.<name>.tracker` | catalogue key (required) | — | Which catalogue tracker to run. |
+| `nixhome.trackers.<name>.enable` | bool | `true` | Whether to render this workload. Declaring the attribute declares the workload. |
+| `nixhome.trackers.<name>.version` | string | required, no default | Image tag. Two catalogue applications migrate their schema on start, so this is a deliberate choice. |
+| `nixhome.trackers.<name>.image` | string or `null` | `null` | Whole image reference, replacing the catalogue repository plus `version`. |
+| `nixhome.trackers.<name>.namespace` | string or `null` | `null` | Namespace override. `null` uses `homePlatform.namespaces` for the workload's domain. |
+| `nixhome.trackers.<name>.createNamespace` | bool | `false` | Whether this workload anchors its namespace. At most one workload may anchor a namespace. |
+| `nixhome.trackers.<name>.project` | string | `config.nixhome.homePlatform.project` | Delivery project for this workload's Application. |
+| `nixhome.trackers.<name>.slot` | unsigned integer or `null` | `null` | Position this workload claims in the fleet's ordered identity space. |
+| `nixhome.trackers.<name>.exposure` | `"internal"`, `"nb"`, or `"public"` | `"internal"` | Reachability class. A class, never an address. |
+| `nixhome.trackers.<name>.scaling` | `"always"` or `"scale-to-zero"` | `"always"` | Whether the workload always runs or may idle at zero replicas. |
+| `nixhome.trackers.<name>.state` | attribute set of backing submodules | `{ }` | What backs each directory the application writes, keyed by the catalogue's directory name. Every catalogue directory must appear. |
+| `nixhome.trackers.<name>.secretEnv` | attribute set of secret-reference submodules | `{ }` | Environment variables sourced from individual Secret keys. |
+| `nixhome.trackers.<name>.envFromSecrets` | list of strings | `[ ]` | Existing Secrets loaded wholesale into the environment. |
+| `nixhome.trackers.<name>.env` | attribute set of strings | `{ }` | Extra plain environment, merged over the catalogue environment. |
+| `nixhome.trackers.<name>.args` | list of strings | `[ ]` | Extra entrypoint arguments, appended to the catalogue arguments. |
 
-They implement three different answers to "which user does this run as, and who owns the directory
-it writes" — one that **must** be root (it writes into its own application directory at startup and a
-non-root UID crash-loops), one that reads a UID pair from its environment and chowns for you, and two
-that run as whatever they are given and chown nothing, so the directory must already be right.
+### `nixhome.companions.<name>.*`
 
-Each wrong answer fails differently and none of them looks like an identity problem when you meet
-it. The catalogue records the model (`identity`) and **never the number**: which UID a household uses
-is a value. Plus the rule common to all three — `fsGroup` on node-path state recursively chowns the
-host directory itself, which is somebody's curated filesystem rather than a scratch volume.
-[`studies/three-identity-models-across-four-images.md`](studies/three-identity-models-across-four-images.md)
+`<name>` is a declaration key chosen by the consumer. A companion inherits the domain — and
+therefore the namespace — of the tracker it serves, unless `namespace` is overridden.
 
-## What belongs here, and what does not
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.companions.<name>.companion` | catalogue key (required) | — | Which catalogue companion to run. |
+| `nixhome.companions.<name>.serves` | string (required) | — | Declaration in `nixhome.trackers` that this companion feeds. It must exist and run the catalogue tracker the companion actually speaks to. |
+| `nixhome.companions.<name>.reaches` | `"in-cluster"` or `"front"` | `"in-cluster"` | How the companion reaches its tracker. The in-cluster route is refused when the served tracker scales to zero. |
+| `nixhome.companions.<name>.enable` | bool | `true` | Whether to render this workload. |
+| `nixhome.companions.<name>.version` | string | required, no default | Image tag. |
+| `nixhome.companions.<name>.image` | string or `null` | `null` | Whole image reference, replacing the catalogue repository plus `version`. |
+| `nixhome.companions.<name>.namespace` | string or `null` | `null` | Namespace override. `null` uses the served tracker's domain namespace. |
+| `nixhome.companions.<name>.createNamespace` | bool | `false` | Whether this workload anchors its namespace. At most one workload may anchor a namespace. |
+| `nixhome.companions.<name>.project` | string | `config.nixhome.homePlatform.project` | Delivery project for this workload's Application. |
+| `nixhome.companions.<name>.slot` | unsigned integer or `null` | `null` | Position this workload claims in the fleet's ordered identity space. |
+| `nixhome.companions.<name>.exposure` | `"internal"`, `"nb"`, or `"public"` | `"internal"` | Reachability class. |
+| `nixhome.companions.<name>.scaling` | `"always"` or `"scale-to-zero"` | `"always"` | Whether the workload always runs or may idle at zero replicas. |
+| `nixhome.companions.<name>.state` | attribute set of backing submodules | `{ }` | What backs each directory the application writes. |
+| `nixhome.companions.<name>.secretEnv` | attribute set of secret-reference submodules | `{ }` | Environment variables sourced from individual Secret keys. |
+| `nixhome.companions.<name>.envFromSecrets` | list of strings | `[ ]` | Existing Secrets loaded wholesale into the environment. |
+| `nixhome.companions.<name>.env` | attribute set of strings | `{ }` | Extra plain environment. |
+| `nixhome.companions.<name>.args` | list of strings | `[ ]` | Extra entrypoint arguments. |
 
-The placement rule, stated in [`lib/trackers.nix`](lib/trackers.nix)'s own header so the next
-candidate is decidable rather than argued:
+### `nixhome.trackers.<name>.state.<directory>.*` and the companion equivalent
 
-> Does the thing keep the household's own record — what is owned, what is held, what is due — or
-> feed something that does? Yes → here. No → whichever repository owns the thing it actually is.
+The same sub-options exist under `nixhome.companions.<name>.state.<directory>`.
 
-**"A person uses it at home" is not the test**, and that clause matters more than it looks: almost
-every self-hosted application is used at home, and if location were the test this catalogue would
-swallow the whole application layer. A dashboard that links to these four is a page of links; a
-note-taker that happens to hold a shopping list is a note-taker. The test is whether the application
-**is the household's record** of something.
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.trackers.<name>.state.<directory>.claim` | string or `null` | `null` | Name of an existing PersistentVolumeClaim backing this directory. Nothing here creates it. |
+| `nixhome.trackers.<name>.state.<directory>.hostPath` | string or `null` | `null` | Path on the node backing this directory instead of a claim. Pins the workload to the node holding the path. |
+| `nixhome.trackers.<name>.state.<directory>.hostPathType` | `"Directory"` or `"DirectoryOrCreate"` | `"Directory"` | Whether a missing node path is an error or is created empty. `"Directory"` is the default so an empty directory is not silently initialised as an empty store. |
+| `nixhome.trackers.<name>.state.<directory>.readOnly` | bool | `false` | Mount this directory read-only. |
 
-**Not the application cookbook's.** [nixapps](https://github.com/corbet-nix/nixapps-corbet-ch)
-describes *ordinary* self-hosted applications — independent recipes, each complete on its own, paired
-with a short values file. These four are not four independent recipes: they are one subsystem with a
-shared domain model, a namespace that follows from what an application records, and a dependency
-between two of them that has to be governed rather than documented. That is the difference, and it
-is the same difference that took the database tier out of the cookbook.
+Exactly one of `claim` and `hostPath` must be set for every directory the catalogue entry writes.
 
-**Also not here: capacity of any kind.** Replica counts, resource requests and limits, storage sizes,
-node selectors. Those are decisions about one site's hardware, and this repository supplies what
-software needs in order to be *correct*, never what it needs in order to be the right *size*. `env`
-is where a consumer merges its own tuning — and its own policy — in.
+### `nixhome.trackers.<name>.secretEnv.<VARIABLE>.*` and the companion equivalent
 
-**And no host plane at all.** There are no `nixosModules` here and no packages claimed from any
-host's catalogue, which is a statement rather than a gap: a household's record lives in a cluster and
-is read through a browser, so there is no command line to install on a workstation.
+The same sub-options exist under `nixhome.companions.<name>.secretEnv.<VARIABLE>`.
 
-## Public mechanism, private layout
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.trackers.<name>.secretEnv.<VARIABLE>.secret` | string | required | Name of an existing Secret. A name, never a value. |
+| `nixhome.trackers.<name>.secretEnv.<VARIABLE>.key` | string | required | Key inside that Secret carrying this variable. |
 
-**No address, no slot number, no namespace value, no node path, no UID and no hostname appears
-anywhere in this repository.** Every one of those is a fleet fact and is a parameter the consumer
-supplies.
+### Report options
 
-`nixhome.homePlatform.namespaces` has **no default for any domain**, and evaluation fails naming the
-option the moment a workload of that domain is declared: what a cluster calls its household
-namespaces is a value, and a default would be this repository deciding it. That there are two
-domains, split that way, is knowledge and is not negotiable here — which words a cluster uses for
-them is not, though a household that likes the domain names may simply reuse them.
+These are read-only and computed from the resolved declarations. `slots`, `domains`, `namespaces`,
+and `dormantWhileAsleep` are declared in `modules/cluster.nix`; the route reports come from the
+shared consumer factory.
 
-The slots this module governs are checked for collisions inside the household and for nothing else.
-Which **range** they may come from is a different question, answered by nixk3s's band model;
-`nixhome.homePlatform.origin` is the one switch that hands them to it, and which band that origin
-binds is fleet layout that lives in the repository owning the fleet.
+| Option | Type | Default | Purpose |
+|---|---|---|---|
+| `nixhome.slots` | attribute set of unsigned integers | computed | Workload to the fleet slot it claims. |
+| `nixhome.domains` | attribute set of strings | computed | Workload to its catalogue domain. |
+| `nixhome.namespaces` | attribute set of strings | computed | Declared domain to the namespace it resolved to. |
+| `nixhome.dormantWhileAsleep` | list of strings | computed | Sleeping workloads whose background work stops while they are at zero. |
+| `nixhome.clusterSlots` | attribute set of unsigned integers | computed | Factory slot report; `nixhome.slots` is an exact alias. |
+| `nixhome.renderedByGrammar` | list of strings | computed | Workloads rendered through the app grammar. |
+| `nixhome.renderedDirectly` | list of strings | computed | Workloads rendered outside the grammar. Empty in this repository. |
+| `nixhome.notRendered` | list of strings | computed | Workloads not rendered. |
 
-What is public is the mechanism: the catalogue, the knowledge in it, the render, and the guards.
+## Guards and warnings
+
+Evaluation refuses, with a message naming the workload:
+
+- a directory the catalogue says the application writes that is not backed;
+- a directory backed by neither or both of `claim` and `hostPath`;
+- a required credential variable that no `secretEnv` entry and no `envFromSecrets` covers;
+- a companion whose `serves` names no declared tracker, or names a declaration running a different
+  catalogue tracker;
+- a companion reaching a scale-to-zero tracker in-cluster instead of through the wake front;
+- two workloads claiming one slot, or two workloads anchoring one namespace;
+- a namespace value equal to a catalogue application name;
+- one namespace holding workloads from more than one domain.
+
+Evaluation warns, without failing:
+
+- a workload with background work declared `scale-to-zero` — the warning names the work that stops;
+- a workload that requires named credential variables but receives whole Secrets, so a missing key
+  cannot be checked at evaluation time;
+- a namespace that no declared workload anchors.
+
+## Checks and tests
+
+`nix flake check` evaluates three checks for `x86_64-linux` and `aarch64-linux`:
+
+| Check | What it verifies |
+|---|---|
+| `catalogue-eval` | The catalogue's integrity: no domain or unit is named after an application; a companion never shares a name with a tracker; exactly the two domains exist and both are populated; exactly three units exist; the two `object` trackers are exactly the two `belongings` entries; no entry carries a version and every image is an untagged repository; every entry has at least one port and an absolute state path, a complete probe, an explicit `background` (including `null`), an identity model or explicit `null`, a `requiredSecretEnv` list, and a note; the root-only image and the scheduled application are exactly the two trap entries the studies are about; every companion serves a catalogue tracker and names nothing about where to find it; no tracker names a companion. |
+| `cluster-eval` | The module resolves an empty household to no apps and no assertions, and a complete household to exactly its declared workloads, all through the grammar. It asserts namespace resolution from domain, companion inheritance, catalogue knowledge reaching the grammar (image, port, mount path, probes, environment, merged policy), credentials as references, slot reports, band-model origin behaviour, and the default project. It then requires eleven deliberately broken declarations each to be refused by this module's own guard, and asserts the text of the wake and unbacked-directory messages. |
+| `cluster-render` | It parses the manifests rendered from [`examples/all/values.nix`](examples/all/values.nix) with `yq-go` and asserts them field by field: namespaces, images, container and Service ports, mount paths and host-path backings, `Recreate` strategy, node pinning, `secretKeyRef` references with no rendered Secret, catalogue environment merged with declared policy, probe paths and timing, replica counts and scale-to-zero handling, the `Prune=false` annotation on created namespaces, project and destination, absence of verbatim manifests, and absence of pinned addresses, external IPs, and node ports. |
+
+The checks are derivations: `catalogue-eval` returns an empty file or throws, `cluster-eval` returns
+a text file listing the refused cases or throws, and `cluster-render` runs a build that parses the
+rendered tree. The render check forces evaluation of the whole manifest tree because it builds the
+environment package.
+
+CI is configured in [`.ci/ccid.toml`](.ci/ccid.toml) and run by [`.ci/run-cached.sh`](.ci/run-cached.sh).
+The `verify` job runs the `native` and `list` selections on Forgejo; the runner also accepts the
+`eval` selection. `eval` evaluates every declared system without building it, so no `aarch64-linux`
+derivation is built or run.
+
+[`experiments/probe-readiness.sh`](experiments/probe-readiness.sh) is a hand-run cold-start
+measurement, not part of `nix flake check`. It reads names, images, ports, probe paths, and initial
+delays from the catalogue, starts each image against an empty directory, and measures how long the
+declared readiness endpoint takes to answer. It needs a container runtime and network access.
 
 ## Repository layout
 
 | Path | Purpose |
 |---|---|
-| `flake.nix` | `nixidyModules`, `lib.*`, `checks`. No `nixosModules` — see above. |
-| `lib/trackers.nix` | The catalogue: four trackers and one companion, the two domains, and the knowledge that makes each one run. |
-| `modules/cluster.nix` | The surface: translates declarations into `nixk3s.apps`, resolves each workload's namespace from its domain, and governs the companion relationship. |
-| `checks/` | Three checks that really evaluate — see below. |
-| `examples/all/values.nix` | Placeholder values that make the render check real. Nothing in it is a real fleet fact. |
-| `experiments/probe-readiness.sh` | Cold-start measurement against the catalogued images, hand-run. |
-| `studies/` | Written-up findings that changed a decision here. |
+| `flake.nix` | Module outputs, `lib.*`, `checks`, `formatter`. |
+| `lib/trackers.nix` | The catalogue: four trackers and one companion, with their domains, units, and runtime knowledge. |
+| `modules/cluster.nix` | The module: translates declarations into `nixk3s.apps`, resolves namespaces from domains, and governs companions. |
+| `checks/` | The three checks above. |
+| `examples/all/values.nix` | Placeholder household used by the render check. |
+| `experiments/probe-readiness.sh` | Hand-run readiness measurement. |
+| `studies/` | Written-up findings that changed decisions in the repository. |
+| `.ci/`, `.forgejo/` | CI selection and the Forgejo workflow adapter. |
 
-## Checks
+## Public mechanism, private layout
 
-`nix flake check` runs three, and none of them is syntax-only.
+The catalogue and the module carry no address, no slot number, no namespace value, no node path, no
+UID, and no hostname. The example household supplies invented placeholders for all of those. Every
+one of them is a fleet fact and is a parameter the consumer supplies.
 
-**`catalogue-eval`** asserts the catalogue's integrity and turns the two rules its header argues in
-prose into things a machine refuses: that no domain — and no unit — is named after an application
-inside it; that the taxonomy is exactly two domains and both are populated; that the two `object`
-trackers are exactly the two in `belongings`, so the overlap claim stays true; that no entry carries
-a version in any field and every image is a repository with no tag; that every entry names a
-complete probe, says what it does when nobody is looking (a `null` is a claim, never a blank), and
-names an identity model or an explicit null; and that the two entries carrying a trap — the image
-that must run as root, the one with a scheduler — are exactly the ones the studies were written
-about, so a third cannot appear without somebody revisiting them.
+`nixhome.homePlatform.namespaces` has no default for any domain: a workload of a domain whose
+namespace is unset fails evaluation rather than falling back to a default. Which words a cluster
+uses for the two namespaces is not fixed here; that there are two domains is.
 
-**`cluster-eval`** renders the module through the real grammar and the real renderer, in both
-directions. An empty household defines no app at all and raises no assertion of its own; a declared
-one's whole contribution is exactly its workloads and **every one of them went through the grammar**;
-the domain decides the namespace and a companion inherits its tracker's; the catalogue's knowledge
-reaches the grammar (image, port, mount path, probe shape and timing, the environment an application
-needs to be correct, policy merged over it); a credential is a reference and no liveness probe is
-ever synthesized. Then eleven declarations that must each be **refused** — an unbacked directory,
-state with neither or both backings, a required credential variable nobody supplied, a companion
-serving nothing, a companion serving the wrong application, a companion reaching a sleeping tracker
-in-cluster, two workloads on one slot, two workloads creating one namespace, a namespace named after
-an application inside it, two domains in one namespace — against a control that must render. Two
-have their *message* asserted by content, because `tryEval` can only say *that* something was
-refused. And each refusal must come from **this module's own guard**: a `tryEval` that caught a type
-error or a typo in the fixture looks exactly like a guard firing, and would let every case pass while
-nothing was being checked.
-
-**`cluster-render`** parses the manifests actually produced and asserts them field by field, because
-a module that type-checks can still render an application whose Service targets a port nothing
-listens on, or whose store is mounted somewhere it does not write — and *that* one presents an empty
-inventory as the household's record. Among others: the mount path is the *catalogue's* and the
-backing is the *declaration's*; state forces `Recreate`, never a rolling update; the credential is a
-`secretKeyRef` and no Secret object is ever rendered; the two-directory application gets both, at the
-paths its own image expects; an always-on workload owns its replica count and a sleeping one renders
-none; every created Namespace carries the annotation that stops it being cascade-deleted; and no
-Service carries a pinned address, an external IP or a node port.
+Slots are checked for collisions within one household. Which range a slot may come from is the
+nixk3s band model's question: `nixhome.homePlatform.origin` hands the declared slots to it, and the
+band that the origin binds is fleet layout owned elsewhere.
 
 ## Status
 
-**Pre-alpha.** The catalogue's knowledge is extracted from a deployment that runs all five workloads
-— two `belongings` trackers, a household ERP, a chore tracker and the ERP's barcode companion — but
-this repository has not yet replaced that deployment's own declarations, and the four applications
-still have independent recipes in the application cookbook. This is where they are going; the
-cookbook keeps the ordinary applications that merely happen to be used at home.
-
-The domain model, the guards and the render are complete and checked. What is not yet done is a
-second household using it, which is the only thing that finds out whether the two domains hold for
-anybody else's four applications.
-
-## Related projects
-
-Part of the same independently-usable module family:
-[nixk3s](https://github.com/corbet-nix/nixk3s-corbet-ch) (the app grammar this consumes, and the
-band model its slots answer to),
-[nixapps](https://github.com/corbet-nix/nixapps-corbet-ch) (the cookbook of ordinary self-hosted
-applications, where an application that is not a household record belongs), and
-[nixdb](https://github.com/corbet-nix/nixdb-corbet-ch) (the database tier — none of the
-applications here needs it, which is most of why they suit a household: every one of them keeps its
-own store in a directory).
+Pre-alpha. The catalogue, the module, and the three checks are in place.
 
 ## Licence
 
