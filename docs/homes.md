@@ -48,7 +48,7 @@ The full field list is in the header of [`lib/homes.nix`](../lib/homes.nix); a c
 | `drives.<consumer>.<tag>` | `kind` (`dir` or `view`), `letter`, `path` and what it came from |
 | `catalog` | the tree root, every home, the plain parents of nested homes (`shared` for `shared/desktop`), the datasets nested in a home, the app-data volumes |
 | `rights` | owner, group and mode of every home, directory and app-data volume that declares them |
-| `errors` | facts that name something absent (a home, a directory, a view, a volume, a scope that delivers nothing) |
+| `errors` | facts that name something absent (a home, a directory, a view, a volume, a scope that delivers nothing), and any name that is not lowercase (homes, volumes, categories, directories, scopes, consumers, tags, letters) |
 
 ## Checks
 

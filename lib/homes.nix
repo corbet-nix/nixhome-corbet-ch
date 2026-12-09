@@ -34,6 +34,8 @@
 #     host's own home (a virtual machine that runs on a server and on a laptop sees the home of the machine it runs on).
 #
 # A name with a slash (`shared/desktop`) is a nested home; its parents are added to the catalog as plain datasets.
+# Names are lowercase throughout (homes, directories, tags, scopes, letters): file systems and guests disagree on case sensitivity, so a name
+# that differs only in case from another must never be possible.
 { }:
 let
   inherit (builtins)
@@ -49,6 +51,7 @@ let
     isAttrs
     length
     listToAttrs
+    match
     split
     isString
     ;
@@ -260,8 +263,18 @@ let
         ++ concatMap (n: map (d: v.homes.${n}.dirs.${d} // { path = "${path n}/${d}"; }) (attrNames v.homes.${n}.dirs)) homeNames
         ++ map (n: v.appData.${n}.rights // { path = appDataPath n; }) (filter (n: (v.appData.${n}.rights or null) != null) (attrNames v.appData));
 
-      # what a fact names that does not exist; empty when the facts are consistent (drives throw with their own message when resolved)
+      # what a fact names that does not exist or does not follow the rules; empty when the facts are consistent (drives throw with their own
+      # message when resolved)
       errors =
+        map (n: "name '${n}' is not lowercase") (filter (n: match ".*[A-Z].*" n != null) (
+          homeNames
+          ++ attrNames v.appData
+          ++ attrNames v.categories
+          ++ concatMap (n: attrNames v.homes.${n}.dirs ++ (v.homes.${n}.scopes.${v.host} or [ ])) homeNames
+          ++ concatMap (c: [ c ] ++ attrNames (v.consumers.${c}.drives or { })
+            ++ concatMap (t: let l = v.consumers.${c}.drives.${t}.letter or null; in if l == null then [ ] else [ l ]) (attrNames (v.consumers.${c}.drives or { }))) (attrNames v.consumers)
+        ))
+        ++
         concatMap (
           n:
           let

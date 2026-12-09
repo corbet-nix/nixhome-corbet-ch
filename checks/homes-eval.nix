@@ -48,7 +48,7 @@ let
     (eq server.catalog."tank/apps/data/mac" { properties.recordsize = "1M"; } "an app-data volume carries its own properties")
     (eq (lib.attrNames laptop.catalog) [ "tank/apps/data/linux" "tank/apps/data/win" "tank/homes" "tank/homes/seat" "tank/homes/shared" "tank/homes/shared/desktop" ] "the laptop's catalog rows (nested datasets are per host)")
 
-    (eq server.drives.windows.home { kind = "view"; letter = "H"; home = "host"; view = "guest"; path = "/home/alice"; } "a view drive on the server")
+    (eq server.drives.windows.home { kind = "view"; letter = "h"; home = "host"; view = "guest"; path = "/home/alice"; } "a view drive on the server")
     (eq laptop.drives.windows.home.home "seat" "a per-host value picks the laptop's home")
     (eq laptop.drives.windows.home.path "/home/alice" "the laptop's seat home is mounted at /home")
     (eq server.drives.windows.win.path "/tank/apps/data/win" "an app-data drive")
@@ -62,6 +62,8 @@ let
     (expect (broken (f: f // { consumers = f.consumers // { x = { hosts = [ "server" ]; kind = "vm"; drives.d = { home = "host"; view = "nope"; }; }; }; }) != [ ]) "an absent view is reported")
     (expect (broken (f: f // { homes = f.homes // { host = f.homes.host // { scopes.server = [ "nope" ]; }; }; }) != [ ]) "a scope that delivers nothing is reported")
     (expect (broken (f: f // { homes = f.homes // { host = f.homes.host // { documents = "nope"; }; }; }) != [ ]) "an absent Documents volume is reported")
+    (expect (broken (f: f // { homes = f.homes // { Build = f.homes.build; }; }) != [ ]) "a name with a capital is reported")
+    (expect (broken (f: f // { consumers = f.consumers // { windows-build = f.consumers.windows-build // { drives = f.consumers.windows-build.drives // { win = f.consumers.windows-build.drives.win // { letter = "W"; }; }; }; }; }) != [ ]) "a capital drive letter is reported")
     (expect (throws (homes.layout facts "nowhere")) "an unknown host is refused")
   ];
 in

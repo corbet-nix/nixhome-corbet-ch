@@ -89,16 +89,16 @@ in
       kind = "vm";
       drives = {
         # a value keyed by host picks per host: on the server the guest sees the host user's home, on the laptop the seat home
-        home = { home = { server = "host"; laptop = "seat"; }; view = "guest"; letter = "H"; };
-        win = { appData = "win"; letter = "W"; };
+        home = { home = { server = "host"; laptop = "seat"; }; view = "guest"; letter = "h"; };
+        win = { appData = "win"; letter = "w"; };
       };
     };
     windows-build = {
       hosts = [ "server" ];
       kind = "vm";
       drives = {
-        home = { home = "build"; dir = "home"; letter = "H"; };
-        win = { home = "build"; dir = "win"; letter = "W"; };
+        home = { home = "build"; dir = "home"; letter = "h"; };
+        win = { home = "build"; dir = "win"; letter = "w"; };
       };
     };
   };
