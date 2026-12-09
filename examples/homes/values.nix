@@ -37,7 +37,7 @@ in
 
   # the per-OS app-data volumes: what applications dump into "Documents"
   appData = {
-    linux = { hosts = [ "server" "laptop" ]; };
+    linux = { hosts = [ "server" "laptop" ]; rights = { owner = user; group = user; mode = "2750"; }; };
     win = { hosts = [ "server" "laptop" ]; };
     mac = { hosts = [ "server" ]; properties.recordsize = "1M"; };
   };
@@ -60,7 +60,8 @@ in
       documents = "linux";
       at.laptop = "/home";
       inherit user;
-      datasets = {
+      # nested datasets of this home on the server only (the laptop's pool is laid out by other means)
+      datasets.server = {
         work = { properties.recordsize = "1M"; };
         "work/scratch" = { properties.sync = "disabled"; };
       };

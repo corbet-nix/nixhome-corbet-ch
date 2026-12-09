@@ -34,9 +34,9 @@ The full field list is in the header of [`lib/homes.nix`](../lib/homes.nix); a c
 |---|---|
 | `hosts.<host>` | the pool, the tree root and its dataset properties |
 | `categories.<name>` | `source`, `home` (the leaf under the user's home), `scope`; other fields pass through to the renderer |
-| `appData.<name>` | the hosts that carry the volume and its own properties |
+| `appData.<name>` | the hosts that carry the volume, its own properties and the rights of its top directory |
 | `views.<name>` | opaque to the library |
-| `homes.<name>` | `hosts`, `scopes.<host>`, `documents`, `at.<host>`, `user`, `datasets`, `properties`, `rights`, `dirs` |
+| `homes.<name>` | `hosts`, `scopes.<host>`, `documents`, `at.<host>`, `user`, `datasets.<host>`, `properties`, `rights`, `dirs` |
 | `consumers.<name>` | `hosts`, `kind`, `drives.<tag>`; a `home` or `appData` value keyed by host picks per host |
 
 ## What it derives
@@ -47,7 +47,7 @@ The full field list is in the header of [`lib/homes.nix`](../lib/homes.nix); a c
 | `appData.<name>` | dataset and path |
 | `drives.<consumer>.<tag>` | `kind` (`dir` or `view`), `letter`, `path` and what it came from |
 | `catalog` | the tree root, every home, the plain parents of nested homes (`shared` for `shared/desktop`), the datasets nested in a home, the app-data volumes |
-| `rights` | owner, group and mode of every home top directory and directory that declares them |
+| `rights` | owner, group and mode of every home, directory and app-data volume that declares them |
 | `errors` | facts that name something absent (a home, a directory, a view, a volume, a scope that delivers nothing) |
 
 ## Checks

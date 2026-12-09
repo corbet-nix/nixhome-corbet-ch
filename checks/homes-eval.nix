@@ -46,7 +46,7 @@ let
     (eq server.catalog."tank/homes".properties.recordsize "128K" "the root carries the host's properties")
     (eq server.catalog."tank/homes/shared" { } "a plain parent states nothing")
     (eq server.catalog."tank/apps/data/mac" { properties.recordsize = "1M"; } "an app-data volume carries its own properties")
-    (eq (lib.attrNames laptop.catalog) [ "tank/apps/data/linux" "tank/apps/data/win" "tank/homes" "tank/homes/seat" "tank/homes/seat/work" "tank/homes/seat/work/scratch" "tank/homes/shared" "tank/homes/shared/desktop" ] "the laptop's catalog rows")
+    (eq (lib.attrNames laptop.catalog) [ "tank/apps/data/linux" "tank/apps/data/win" "tank/homes" "tank/homes/seat" "tank/homes/shared" "tank/homes/shared/desktop" ] "the laptop's catalog rows (nested datasets are per host)")
 
     (eq server.drives.windows.home { kind = "view"; letter = "H"; home = "host"; view = "guest"; path = "/home/alice"; } "a view drive on the server")
     (eq laptop.drives.windows.home.home "seat" "a per-host value picks the laptop's home")
@@ -55,7 +55,7 @@ let
     (eq server.drives.windows-build.home.path "/tank/homes/build/home" "a directory of a home as a drive")
     (eq server.drives.windows-build.win.path "/tank/homes/build/win" "the second directory of the same home")
     (eq server.homes.build.consumers [ "windows-build" ] "who uses a home")
-    (eq (map (r: r.path) server.rights) [ "/tank/homes/build" "/tank/homes/build/home" "/tank/homes/build/win" ] "declared rights")
+    (eq (map (r: r.path) server.rights) [ "/tank/homes/build" "/tank/homes/build/home" "/tank/homes/build/win" "/tank/apps/data/linux" ] "declared rights")
 
     (expect (broken (f: f // { consumers = f.consumers // { x = { hosts = [ "server" ]; kind = "vm"; drives.d = { home = "nope"; }; }; }; }) != [ ]) "an absent home is reported")
     (expect (broken (f: f // { consumers = f.consumers // { x = { hosts = [ "server" ]; kind = "vm"; drives.d = { home = "build"; dir = "nope"; }; }; }; }) != [ ]) "an undeclared directory is reported")

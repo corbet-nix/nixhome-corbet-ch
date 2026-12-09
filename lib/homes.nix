@@ -13,14 +13,15 @@
 #                         properties ? { }; }                      the tree root's dataset properties (nixfs catalog shape)
 #   categories.<name> = { source; home; scope; ... }               content delivered into homes: `source` (a path), `home` (the leaf below the
 #                                                                  user's home), `scope` (a tag); other fields pass through to the renderer
-#   appData.<name>    = { hosts = [ ]; properties ? { }; }         a per-OS app-data volume `<pool>/<appData>/<name>` on every host it lists
+#   appData.<name>    = { hosts = [ ]; properties ? { };           a per-OS app-data volume `<pool>/<appData>/<name>` on every host it lists
+#                         rights ? null; }                         { owner; group; mode; } of its top directory, or null
 #   views.<name>      = { ... }                                    a view of a home (opaque here: the hiding is the consumer's mechanism)
 #   homes.<name>      = { hosts = [ ];                             the hosts that carry the dataset
 #                         scopes ? { <host> = [ <tag> ... ]; };    the category scopes delivered into it, per host ([] or absent: nothing)
 #                         documents ? null;                        the app-data volume its seat uses as Documents (a name of `appData`)
 #                         at ? { <host> = "/home"; };              where the home is mounted for its user, when that is not its dataset path
 #                         user ? null;                             the user directory inside the home (its user's $HOME = <at>/<user>)
-#                         datasets ? { <relative> = <row>; };      datasets nested in the home (catalog rows, relative names)
+#                         datasets ? { <host> = { <relative> = <row>; }; }; datasets nested in the home on that host (catalog rows)
 #                         properties ? { };                        the home dataset's own properties
 #                         rights ? null;                           { owner; group; mode; } of the home's top directory, or null (left alone)
 #                         dirs ? { <relative> = <rights>; }; }     directories the home is filled with, each { owner; group; mode; }
@@ -244,19 +245,20 @@ let
           name = dataset n;
           value = row v.homes.${n}.properties;
         }) homeNames)
-        // listToAttrs (concatLists (map (n: map (d: {
+        // listToAttrs (concatLists (map (n: let ds = v.homes.${n}.datasets.${v.host} or { }; in map (d: {
           name = "${dataset n}/${d}";
-          value = v.homes.${n}.datasets.${d};
-        }) (attrNames v.homes.${n}.datasets)) homeNames))
+          value = ds.${d};
+        }) (attrNames ds)) homeNames))
         // listToAttrs (map (n: {
           name = appDataDataset n;
           value = row (v.appData.${n}.properties or { });
         }) (attrNames v.appData));
 
-      # the top directories whose owner and mode are declared: homes with `rights` and the directories they are filled with
+      # the top directories whose owner and mode are declared: homes with `rights`, the directories they are filled with, app-data volumes
       rights =
         map (n: v.homes.${n}.rights // { path = path n; }) (filter (n: v.homes.${n}.rights != null) homeNames)
-        ++ concatMap (n: map (d: v.homes.${n}.dirs.${d} // { path = "${path n}/${d}"; }) (attrNames v.homes.${n}.dirs)) homeNames;
+        ++ concatMap (n: map (d: v.homes.${n}.dirs.${d} // { path = "${path n}/${d}"; }) (attrNames v.homes.${n}.dirs)) homeNames
+        ++ map (n: v.appData.${n}.rights // { path = appDataPath n; }) (filter (n: (v.appData.${n}.rights or null) != null) (attrNames v.appData));
 
       # what a fact names that does not exist; empty when the facts are consistent (drives throw with their own message when resolved)
       errors =
